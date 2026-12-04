@@ -34,8 +34,6 @@ the `follows` rule is therefore declared once in this repository, in `default.ni
   "declaration",
   "deriveCodomain",
   "emit",
-  "escape",
-  "fireEscape",
   "flagNames",
   "flags",
   "forEach",
@@ -268,11 +266,6 @@ never recovered by firing.
   closed set; a missing field. A `forEach` firing's identity carries its item's name under a keyed
   `over`; under a list it carries the index, moves with the order of `over`, and is not a semantic
   identity.
-- **`escape`** — RETIRED (den-hoag-lwbb1 unit 3, U3r): an alias of its original arity that refuses
-  any argument as the value `policy-body/escape-retired`, naming the gen-rules door. A closure crosses
-  that door (`defunctionalize`, `mkApply`) and reaches gen-program as a door clause.
-- **`fireEscape`** — RETIRED with `escape`: refuses `policy-body/escape-retired`, naming the door and
-  `codomainBreaches`, the per-firing check it ran.
 - **`codomainBreaches`** — the per-firing codomain check: `contract` (`{ emits; binds; suppresses; }`)
   → `declarations` → the list of breaches `{ field; delta; }` (`field` is `emits`, `binds`, `suppresses`
   or `shape`), `[ ]` when the contract holds. It is published so the gen-rules door, which applies it
@@ -466,5 +459,5 @@ nix eval --json --impure --file ci/repl.nix --apply 'r: builtins.attrNames r.gen
 Current output (verbatim):
 
 ```json
-["adjudicate","adjudicationOutcomes","admit","body","codomainBreaches","ctorNames","declaration","deriveCodomain","emit","escape","fireEscape","flagNames","flags","forEach","groundInstances","instanceDeclarations","mkModel","model","program","rule","ruleEdges","stableModelBudget","stableModelCriterion","unresolvedRelata"]
+["adjudicate","adjudicationOutcomes","admit","body","codomainBreaches","ctorNames","declaration","deriveCodomain","emit","flagNames","flags","forEach","groundInstances","instanceDeclarations","mkModel","model","program","rule","ruleEdges","stableModelBudget","stableModelCriterion","unresolvedRelata"]
 ```

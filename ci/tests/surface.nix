@@ -36,8 +36,6 @@ let
     "declaration"
     "deriveCodomain"
     "emit"
-    "escape"
-    "fireEscape"
     "flagNames"
     "flags"
     "forEach"

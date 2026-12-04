@@ -24,8 +24,8 @@
 # and the interpreter resolves it under that same value — one `D` for checking and resolving, by
 # construction. A closure is applied nowhere on the term path: a door clause's body is `ref r`, and
 # `r` resolves through the door the framework supplies — gen-rules' `mkApply`, the only place in gen
-# a closure is applied. The declared escape is retired (spec §2.10, U3r): `escape` and `fireEscape`
-# stay as aliases that refuse by name, and every refusal names the door.
+# a closure is applied. The declared escape is retired (spec §2.10, U3r): every refusal of a closure
+# names the door.
 #
 # ── THE MANIFESTNESS INVARIANT, AS CONSTRUCTED ──
 # The four ★ slots — constructor, kind, the payload attrset's SPINE, the suppress target — are
@@ -527,17 +527,6 @@ let
     open = true;
   } bodyCore;
 
-  # ── RETIRED: THE DECLARED ESCAPE (spec §2.10, U3r) ──
-  # The gen-rules door exists, so the escape is no longer the closure's path. Each retired binding
-  # stays, with its original arity, and answers in this library's refusal regime — a tagged value,
-  # never a throw — naming the door (the renamed-export rule, C9; gen-rules spec OQ-9). The
-  # per-firing contract it carried is `codomainBreaches`, which the door applies at every firing.
-  escapeRetired =
-    which:
-    refuse "policy-body/escape-retired" { retired = which; }
-      "`${which}` is retired: gen-program's algebra is terms only, and the only closure crossing in gen is the gen-rules door. ${doorPointer}; the per-firing codomain check is `codomainBreaches`, applied by the door";
-  escape = _: escapeRetired "escape";
-
   # ── THE REGISTRATION DOOR ──
   # The substrate re-runs the walk here when a policy is registered: hand-rolled records pass or
   # fail exactly as former-built ones do, a record that is not the normal form is refused
@@ -677,8 +666,6 @@ let
           }) (if d.ctor == "suppress" && !admits contract.suppresses d.target then [ d.target ] else [ ])
       )
       declarations;
-
-  fireEscape = _: _: escapeRetired "fireEscape";
 
   # ── THE INTERPRETER ──
   # Resolves an admitted body at a context under the body's own `declared` (one D for checking and
@@ -987,10 +974,8 @@ in
     emit
     forEach
     body
-    escape
     admit
     deriveCodomain
-    fireEscape
     codomainBreaches
     groundInstances
     ;

@@ -9,8 +9,7 @@
 # exclusion outside `suppresses` — and the green control is the same firing under its honest
 # contract, clean in the same run.
 #
-# ★ THE RETIREMENT IS ASSERTED AS A CONSTRUCTION: the retired constructor mints no escape record,
-# `admit` refuses a record that is not the normal form rather than checking its contract, and a bare
+# ★ THE RETIREMENT IS ASSERTED AS A CONSTRUCTION: no escape constructor is published, `admit` refuses a record that is not the normal form rather than checking its contract, and a bare
 # lambda is refused with the signpost to the door — no silent entry, and no silent deletion.
 {
   genProgram,
@@ -112,28 +111,11 @@ in
     };
 
     # ── THE RETIREMENT, AS CONSTRUCTIONS ──
-    # The retired constructor keeps its arity (one argument) and mints a refusal, never an escape
-    # record: no `opaque` or `__isPolicy` marker survives for a later reader to trust.
-    test-the-retired-constructor-mints-no-escape-record = {
-      expr =
-        let
-          r = genProgram.escape {
-            name = "honest";
-            fn = bindsFn;
-            emits = [ "host" ];
-            binds = [ "host" ];
-            suppresses = [ ];
-          };
-        in
-        {
-          inherit (r) refused code;
-          marked = r ? opaque || r ? __isPolicy;
-        };
-      expected = {
-        refused = true;
-        code = "policy-body/escape-retired";
-        marked = false;
-      };
+    # No escape constructor is published, so no `opaque` or `__isPolicy` marker can be minted for
+    # a later reader to trust.
+    test-no-escape-constructor-is-published = {
+      expr = genProgram ? escape || genProgram ? fireEscape;
+      expected = false;
     };
     test-a-bare-lambda-is-refused-at-registration-with-the-signpost-to-the-door = {
       expr =

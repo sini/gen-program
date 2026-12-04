@@ -340,8 +340,7 @@ in
         "policy-body/undeclared-name"
       ];
     };
-    # The per-firing check, published: the one row table the gen-rules door reads. The escape that
-    # once applied it is retired (U3r), and its firing alias names this check.
+    # The per-firing check, published: the one row table the gen-rules door reads.
     test-codomain-breaches-is-the-per-firing-check = {
       expr =
         let
@@ -368,12 +367,6 @@ in
         in
         [
           (gp.codomainBreaches contract ds)
-          (
-            let
-              r = gp.fireEscape (contract // { fn = _: [ (builtins.head ds) ]; }) { };
-            in
-            r.code == "policy-body/escape-retired" && builtins.match ".*`codomainBreaches`.*" r.message != null
-          )
         ];
       expected = [
         [
@@ -390,7 +383,6 @@ in
             delta = "a declaration without a ctor";
           }
         ]
-        true
       ];
     };
     # A `null` field is the over-approximation a door clause may declare: it admits every name, never
@@ -850,52 +842,23 @@ in
     };
 
     # ── U3r: THE ESCAPE'S RETIREMENT (spec §2.10) ──
-    # `escape` and `fireEscape` stay published with their original arity and refuse BY NAME, as a
-    # tagged value, naming the door; whatever they are handed — the old five-field form, or one with
-    # an unknown field — gets the same answer. The green twin is the door's own path: a door clause
-    # admitted through `body` in the same run.
-    test-escape-retired = {
-      expr =
-        let
-          old = gp.escape {
-            name = "e";
-            fn = _: [ ];
-            emits = [ ];
-            binds = [ ];
-            suppresses = [ ];
-          };
-        in
-        {
-          escape = code old;
-          unknownField = code (
-            gp.escape {
-              name = "e";
-              fn = _: [ ];
-              emits = [ ];
-              binds = [ ];
-              suppresses = [ ];
-              unknown = 1;
-            }
-          );
-          fireEscape = code (gp.fireEscape old { });
-          tryEval = (builtins.tryEval (builtins.deepSeq old null)).success;
-          inherit (old) witness message;
-          door = code hostBody;
-        };
+    # `escape` and `fireEscape` are no published names (den-hoag-ufv7b). The green twin is the
+    # door's own path: a door clause admitted through `body` in the same run.
+    test-escape-is-no-name = {
+      expr = {
+        escape = gp ? escape;
+        fireEscape = gp ? fireEscape;
+        door = code hostBody;
+      };
       expected = {
-        escape = "policy-body/escape-retired";
-        unknownField = "policy-body/escape-retired";
-        fireEscape = "policy-body/escape-retired";
-        tryEval = true;
-        witness.retired = "escape";
-        message = "`escape` is retired: gen-program's algebra is terms only, and the only closure crossing in gen is the gen-rules door. write the slot as a term of gen-algebra's `term` algebra, or, for a closure, cross the gen-rules door: its lowering (`defunctionalize`) registers the closure and hands gen-program a door clause whose body is `ref r`, which `groundInstances` resolves through the door (`mkApply`); the per-firing codomain check is `codomainBreaches`, applied by the door";
+        escape = false;
+        fireEscape = false;
         door = "admitted";
       };
     };
     # A record that is not the normal form is refused `policy-body/skeleton-malformed` by `admit`
     # and by `deriveCodomain` handed one directly, whatever keys it carries: no key is recognised
-    # as a marker. `escape` (a C9 alias) still refuses `escape-retired`; the normal form is
-    # admitted; and a built body carries exactly the normal form's fields.
+    # as a marker. The normal form is admitted; and a built body carries exactly the normal form's fields.
     test-admit-refuses-a-record-not-in-the-normal-form =
       let
         rec0 = {
@@ -945,7 +908,6 @@ in
           deriveCodomainUnmarked = code (gp.deriveCodomain rec0);
           deriveCodomainNotARecord = code (gp.deriveCodomain [ ]);
           builtCarriesOpaque = (gp.admit nf) ? opaque;
-          escapeControl = code (gp.escape rec0);
           control = code (gp.admit nf);
         };
         expected = {
@@ -959,7 +921,6 @@ in
           deriveCodomainUnmarked = "policy-body/skeleton-malformed";
           deriveCodomainNotARecord = "policy-body/skeleton-malformed";
           builtCarriesOpaque = false;
-          escapeControl = "policy-body/escape-retired";
           control = "admitted";
         };
       };
