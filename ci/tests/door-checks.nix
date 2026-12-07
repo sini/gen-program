@@ -255,7 +255,7 @@ in
       expected = perRecord (_: _: true);
     };
     # D2: EVERY required field, dropped alone, is refused at the application — including the two the
-    # ea3j4 landing gate named (`model` without `prior`, `mkModel` without `program`).
+    # landing gate named (`model` without `prior`, `mkModel` without `program`).
     test-each-missing-field-is-refused-at-the-application = {
       expr = perRecord (
         n: r:

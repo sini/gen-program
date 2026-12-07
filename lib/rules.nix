@@ -98,7 +98,7 @@ let
         ""
     }";
 
-  # ── THE LITERAL TIER (fuci G1): a `when` term lowered to `pos`/`neg` ──
+  # ── THE LITERAL TIER: a `when` term lowered to `pos`/`neg` ──
   # A rule body is a conjunction of literals, so the tier admits exactly the literals and their
   # conjunction: `has a` is the positive literal `a`, `not (has a)` the negative one, `all` conjoins,
   # `always` is the empty body. The atom is the string the caller wrote: nothing here mints one, so

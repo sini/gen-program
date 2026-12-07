@@ -1,6 +1,6 @@
 # ORACLE O1 — EVERY REFUSAL FIRES, WITH ITS MINIMALLY-DIFFERING GREEN TWIN IN THE SAME RUN.
 #
-# Each of the four manifestness violations (nzu9's V-rows) is seeded in its minimal shape and
+# Each of the four manifestness violations (the V-rows) is seeded in its minimal shape and
 # refused BY NAME; beside each sits an admitted body differing only in the violating slot — an
 # absence claim without its positive control is not a measurement. The F1 structural code gets
 # the same treatment: the seeded `when`-on-ForEach is the spec's own v0 witness defect, and its
@@ -154,7 +154,7 @@ in
       };
     };
     test-control-v3-the-registration-fixed-merge-is-admitted-with-both-keys-read = {
-      # Q3's extension, demonstrated: the merge shape nzu9's V3 motivated is admitted whenever
+      # Q3's extension, demonstrated: the merge shape V3 motivated is admitted whenever
       # the spine forces at construction — and the walk reads the merged spine whole.
       expr = {
         refused = v3Green.refused or false;

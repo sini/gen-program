@@ -425,7 +425,7 @@ in
         refusals.missingField "gen-program.model" [ "program" "interpretation" "complete" "prior" ] "prior"
       );
     };
-    # The same gate's second abort: `mkModel` without `program` (ea3j4 P3).
+    # The same gate's second abort: `mkModel` without `program`.
     test-mkModel-missing-program-message = {
       expr = genProgram.mkModel {
         solved = null;

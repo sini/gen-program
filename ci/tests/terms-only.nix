@@ -439,7 +439,7 @@ in
       };
     };
 
-    # ── THE LITERAL TIER (fuci G1) ──
+    # ── THE LITERAL TIER ──
     test-when-literal-lowers = {
       expr =
         let

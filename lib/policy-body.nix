@@ -732,7 +732,7 @@ let
         in
         if bad != [ ] then head bad else concatLists rs;
 
-      # A read's identity in a firing preimage: its source identity, never its value (0cmbt §3 a′).
+      # A read's identity in a firing preimage: its source identity, never its value.
       # Under a declared set an ABSENT coordinate is a two-valued fact (Clark completion), so it
       # enters as the fixed absence tag; a present read with no source has no identity.
       readIds =
@@ -780,9 +780,9 @@ let
           };
 
       # An iteration item's source is the iteration's own: its rule identity, the sources of
-      # `over`'s reads, and the item's supply route within `over` (0cmbt §3 a′), never its value. A
+      # `over`'s reads, and the item's supply route within `over`, never its value. A
       # keyed `over` supplies the item by its attribute name, a semantic identity; a list supplies it
-      # by position, provenance only (OQ-H; the w9vlp OQ-3 ruling). No supplier provides `item`.
+      # by position, provenance only (OQ-H; the OQ-3 ruling). No supplier provides `item`.
       itemSource =
         env: c: route: at:
         let
@@ -916,7 +916,7 @@ let
             refuse "policy-body/over-not-iterable" (builtins.typeOf items)
               "`over` resolved to a ${builtins.typeOf items}; it iterates a keyed attrset (each item identified by its name) or a list (each item by its position, provenance only)"
           # A delivery's occurrence needs a semantic identity, and a list position is not one: refused,
-          # never delivered under a positional identity (the w9vlp OQ-3 ruling).
+          # never delivered under a positional identity (the OQ-3 ruling).
           else if builtins.any (s: s.ctor == "deliver") c.emit then
             refuse "policy-body/iterated-delivery-unkeyed" { over = "list"; }
               "a `forEach` that emits `deliver` iterates a list, so each delivery would be identified by its item's position, which is provenance only; key `over` as an attrset, whose names (with `over`'s source) identify each item"
