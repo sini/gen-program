@@ -5,8 +5,8 @@
 # ITSELF rather than falling back; the default is resolved from `./flake.lock`, read as local
 # data. There is NO `...`: an argument this root does not declare is a loud error, not a silent drop.
 #
-# THE PIN SOURCE IS THE ROOT `flake.lock`, NOT `ci/flake.lock` (owner-ruled Arm A, 2026-09-16:
-# `den-hoag-4dfsv` §4.2). gen-program now declares both dependencies as flake inputs, so a root lock
+# THE PIN SOURCE IS THE ROOT `flake.lock`, NOT `ci/flake.lock` (owner-ruled Arm A, 2026-09-16).
+# gen-program now declares both dependencies as flake inputs, so a root lock
 # exists and is what `import ./. { }` resolves through — the ci lock is the test graph's own pin
 # source and is no longer read by this file.
 #

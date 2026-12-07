@@ -56,7 +56,7 @@ document's prose in one cell, so neither side can drift onto the other.
 ### The translation
 
 - **`declaration`** — `declaration { pos?; neg?; label?; promote?; when?; } relata head` → one normalised
-  declaration. A door (den-hoag-7gp66 P2): the defaulted fields are one closed options set, first,
+  declaration. A door: the defaulted fields are one closed options set, first,
   published as `__contract`; `relata` and `head` are positional and carry no default. `pos` and
   `neg` default to empty because a declaration with neither body is a FACT (ADR-0020's own base
   case). An unknown option is refused by name at the options application. A declaration AS DATA —
@@ -68,7 +68,7 @@ document's prose in one cell, so neither side can drift onto the other.
   `relata` are then a labelled tuple, an attrset label → identifier, and a list, an empty tuple, a
   relatum labelled `identifier` (the mint's reserved key), a non-string kind and `label` beside
   `promote` are each refused by name.
-  An optional **`when`** is the **literal tier** (fuci G1): a condition term lowered to `pos`/`neg`
+  An optional **`when`** is the **literal tier**: a condition term lowered to `pos`/`neg`
   — `has a` ↦ `a ∈ pos`, `not (has a)` ↦ `a ∈ neg`, `all` conjoins, `always` is the empty body. `any`,
   `eq`, `not` over a compound and a function are refused by name (a rule body is a conjunction of
   literals, and nothing here mints an atom), and `when` beside `pos`/`neg` is refused: they are two
@@ -86,10 +86,10 @@ document's prose in one cell, so neither side can drift onto the other.
 ### The call
 
 - **`model`** — `{ program, interpretation, complete, prior }` → the result record: one keyed
-  record, open (R5), because its four fields have no natural order (den-hoag-7gp66 P2, the
+  record, open (R5), because its four fields have no natural order (the
   keyed-record ruling); a missing field is refused by name at the application. It drives
   `engine.solve` over THIS pass's program and interpretation, from scratch: no verdict of a prior
-  pass is carried (den-hoag-ea3j4, owner-ruled arm (ii)). **`prior`** is the previous pass's result
+  pass is carried (owner-ruled arm (ii)). **`prior`** is the previous pass's result
   record, and it is the **omission guard** only: the entry **refuses by name, catchably,** when any
   rule of `prior.rules` is missing from this pass's program. `prior` carries **no default**: a first
   or single pass states `prior = null`, and a defaulted `null` would silently skip the guard for a
@@ -116,14 +116,14 @@ document's prose in one cell, so neither side can drift onto the other.
   which fields are required rather than discovering it from a crash: a door whose `__contract`
   (read by `prelude.functionArgs`) marks every field required, `adjudication` in particular.
 
-★ **Every MISSING-FIELD refusal is CATCHABLE** (den-hoag-7gp66 P2). `model`, `mkModel`, `adjudicate` and
+★ **Every MISSING-FIELD refusal is CATCHABLE**. `model`, `mkModel`, `adjudicate` and
 `body` are doors over one open keyed record: a call without `prior`, or a `mkModel` call without
-`program` — the two the ea3j4 landing gate named, once the evaluator's own uncatchable "called
+`program` — the two a landing gate named, once the evaluator's own uncatchable "called
 without required argument" — is refused by the door's name, and `ci/tests-error.nix` pins each to
 the byte. The formal-set cells (`relation.nix`, `adjudication.nix`, `surface.nix`) read the
 published contract through `prelude.functionArgs`. The omission refusal, the non-record `prior`
 refusal and the withholding refusal are ordinary throws, and `tryEval` catches them.
-★ **Every operand a door READS is checked at its application** (den-hoag-l3cwb). A wrong shape is a
+★ **Every operand a door READS is checked at its application**. A wrong shape is a
 catchable refusal by name that states the operand and the form expected, never the evaluator's own
 "attribute missing": `ruleEdges`' `model` is a gen-program result record (`rules`, `resolve`,
 `complete`) and is checked WHERE IT IS READ, so a call with nothing labelled reads no model and
@@ -166,13 +166,13 @@ only on its own knowledge that nothing further can arrive.
 - **`flagNames`** / **`flags`** — van Antwerpen et al. 2016 §4.1–4.2's `T` / `P` / `U`, kept as
   his own letters with the gloss carried as data.
 
-| flag | when                                                                                                                                            | `included`                                                                                                               |
-| ---- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `T`  | the relation is closed and the atom has a two-valued verdict                                                                                    | answers both ways                                                                                                        |
-| `P`  | the relation is still growing and the atom IS derived, with negation-free support                                                               | answers `true` — the positive fragment is monotone, so no later pass retracts it                                         |
-| `P`  | the relation is still growing and the atom IS derived, but its support rests on `not` at any depth, or on an atom only `interpretation` asserts | **refuses by name** — a later pass may derive what the `not` reads; an assertion is not a rule (den-hoag-ea3j4, arm (a)) |
-| `P`  | the relation is still growing and the atom is NOT derived                                                                                       | **refuses by name** — a later pass may derive it (vA2018 §4.3 delays such a query)                                       |
-| `U`  | the atom has no two-valued verdict                                                                                                              | **refuses by name** — ADR-0020's third value                                                                             |
+| flag | when                                                                                                                                            | `included`                                                                                               |
+| ---- | ----------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `T`  | the relation is closed and the atom has a two-valued verdict                                                                                    | answers both ways                                                                                        |
+| `P`  | the relation is still growing and the atom IS derived, with negation-free support                                                               | answers `true` — the positive fragment is monotone, so no later pass retracts it                         |
+| `P`  | the relation is still growing and the atom IS derived, but its support rests on `not` at any depth, or on an atom only `interpretation` asserts | **refuses by name** — a later pass may derive what the `not` reads; an assertion is not a rule (arm (a)) |
+| `P`  | the relation is still growing and the atom is NOT derived                                                                                       | **refuses by name** — a later pass may derive it (vA2018 §4.3 delays such a query)                       |
+| `U`  | the atom has no two-valued verdict                                                                                                              | **refuses by name** — ADR-0020's third value                                                             |
 
 The three withheld answers are **fields that throw**, never absent fields and never `null`. Every
 `if r.included` in the world reads `null` as false, which is the silent collapse the ruling ended.
@@ -202,7 +202,7 @@ The normal path is **polynomial**; the bounded search is the coherence gate only
 
 The normal form a policy body is authored in, from `lib/policy-body.nix` (spec of record:
 den-ag-design `specs/2026-08-26-gen-policy-body-algebra-spec.md`, made terms-only by
-`specs/2026-10-02-gen-program-terms-only-spec.md`, den-hoag-lwbb1 unit 3). Every free slot — `when`,
+`specs/2026-10-02-gen-program-terms-only-spec.md`). Every free slot — `when`,
 payload values, `over`, edge/realize targets — is a **term** of gen-algebra's one algebra, applied
 to gen-identity's `hashIdentity`; a function there is refused `policy-body/term-function`. A body's
 three codomain facts — `emits`, `binds`, `suppresses` — are READ off its structure at registration,
@@ -384,13 +384,13 @@ name — the cheapest discharge available, and also asserted with a control.
   `f = "false"`, `r = "false"`, contested 0; `carried = [ "f" ]` gives `f = "undefined"`,
   `r = "undefined"`, contested 3. It is a precondition on the caller and the one shape of
   vanishing content this design does not close by construction. No enforcement is built,
-  deliberately — the construct retires under the input-interpretation ruling (`den-hoag-1tu3`),
+  deliberately — the construct retires under the input-interpretation ruling,
   where the hazard **dissolves**: an interpretation carries each atom's verdict with it, so
   undefinedness cannot be asserted of an atom that did not have it.
 - **The "composes rather than pins" claim is direction-asymmetric.** It composes with a positive
   derivation and OVERRIDES a negative one — a carried atom the next pass leaves underived comes
   back `undefined` rather than `false`. That is what re-injecting the third value is for, and only
-  the direction named is claimed. Dissolves at `den-hoag-1tu3` for the same reason.
+  the direction named is claimed. Dissolves under that ruling for the same reason.
 - **The compositional result is NOT established.** ABW's theorem is about a stratified program and
   a pass here carries negative cycles by premise, so the pass sequence is not an instance of their
   iteration. What replaces it is a CONSTRUCTION — ADR-0016 ruling 7's frozen set with ADR-0033

@@ -1,7 +1,7 @@
 {
   description = "gen-program — the consumer that turns a framework's declarations into a logic program, drives gen-scope's well-founded engine over it, and carries the third value out under its own name";
 
-  # DECLARED, NOT APPLIED (owner-ruled Arm A, 2026-09-16: `den-hoag-4dfsv` §4.2). The library still
+  # DECLARED, NOT APPLIED (owner-ruled Arm A, 2026-09-16). The library still
   # takes its substrate — the utility base and the evaluator that owns the semantics — as INJECTED
   # VALUES constructed inside the consumer's own evaluation, which is the gen↔gen boundary rule's
   # shape: only plain data crosses; two instances of gen-scope in one evaluation are two identity
@@ -27,8 +27,8 @@
   inputs = {
     gen-scope.url = "github:sini/gen-scope";
     gen-prelude.url = "github:sini/gen-prelude";
-    # The one term algebra a rule body is written in, and the one minting authority it is applied to
-    # (den-hoag-lwbb1 unit 3). Both are dependency-free leaves, so there is nothing to `follows`.
+    # The one term algebra a rule body is written in, and the one minting authority it is applied to.
+    # Both are dependency-free leaves, so there is nothing to `follows`.
     gen-algebra.url = "github:sini/gen-algebra";
     gen-scope.inputs.gen-algebra.follows = "gen-algebra";
     gen-identity.url = "github:sini/gen-identity";
