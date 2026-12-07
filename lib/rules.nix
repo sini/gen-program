@@ -24,7 +24,7 @@
 # contested pair and would not be ADR-0020's semantics under ADR-0020's name.
 #
 # ★★★ THIS FILE MINTS NO ATOM AT ALL, AND THAT IS NOW TRUE WITHOUT A GUARD.
-# `den-hoag-h2yp` law 2 forbids encoding topology or kind relationships, and a topology-free
+# A ruled law forbids encoding topology or kind relationships, and a topology-free
 # program datatype removes only ONE channel for that: an atom scheme keyed `host:…→user:…` encodes
 # the forbidden relationship just as effectively, and the datatype cannot tell.
 # ⇒ **EVERY ATOM IN AN AUTHORED POSITION IS A STRING THE CALLER WROTE.** There is no exception to
@@ -81,7 +81,7 @@
 let
   quoteAll = names: prelude.concatMapStringsSep ", " (n: "'${n}'") names;
 
-  # ── THE NAMES ARE STRINGS, AND A DOOR SAYS SO BY ITS OWN NAME (den-hoag-bkdkg) ──
+  # ── THE NAMES ARE STRINGS, AND A DOOR SAYS SO BY ITS OWN NAME ──
   # Heads and body atoms become attribute names in the program's index and relata are looked up in
   # the frozen set by name, so nothing but a string survives either. A record handed in their place
   # — the node VALUE where its identifier goes — used to be admitted here and abort past `tryEval`
@@ -115,8 +115,8 @@ let
       why =
         if builtins.isFunction t then
           "a function `when` stays unlowerable (fuci G1); a closure crosses the gen-rules door"
-        # A refusal is recognised only by gen-algebra's own predicate, exact to `refuse`'s string code
-        # (den-hoag-s1ua7); any other `left`-shaped value is not a literal, and says so below.
+        # A refusal is recognised only by gen-algebra's own predicate, exact to `refuse`'s string code;
+        # any other `left`-shaped value is not a literal, and says so below.
         else if isRefusal t then
           "the term algebra refused it (${t.left.code})"
         else if f == "Any" then
@@ -159,7 +159,7 @@ let
   # something refused would be equally satisfied by a construction with one refusal in it, so the
   # CONTENT is computed by a function a caller can call and a cell can assert. The throw renders
   # what this returns; it does not re-derive it.
-  # POSITIONAL (den-hoag-7gp66 P2, rule 4): `unresolvedRelata frozen declarations`. The
+  # POSITIONAL: `unresolvedRelata frozen declarations`. The
   # declarations are what is read, so they are the subject and go last; the frozen set is what
   # they are read against, which is configuration. Positional arity is structural, so the P1
   # `checkRequired` retires.
@@ -281,7 +281,7 @@ let
         }
     );
 
-  # The published door (den-hoag-7gp66 P2, rules 1, 2 and 4; OQ14 (β)): `declaration { pos?; neg?;
+  # The published door: `declaration { pos?; neg?;
   # label?; promote?; when?; } relata head`. The defaulted fields are one closed options set, first, and its
   # contract is published as data (`__contract`, read by `prelude.functionArgs`). `head` is the
   # subject — the fact the declaration asserts, as `scope.mkRule { … } head` takes its own — and
@@ -314,7 +314,7 @@ let
   # them — and with no minted atoms there is nothing to carry, so the wrapper goes too. A program
   # is plain data by its own module's statement, so handing it back as itself re-exports no build
   # (ADR-0014) and puts no second shape in front of a consumer.
-  # POSITIONAL (den-hoag-7gp66 P2, rule 4): `program frozen declarations`, as `unresolvedRelata`.
+  # POSITIONAL: `program frozen declarations`, as `unresolvedRelata`.
   program =
     frozen: declarations:
     let

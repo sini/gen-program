@@ -7,7 +7,7 @@
 # "Guard A depends on aspect X which only enters the pathSet because Guard B passed and emitted it."
 #
 # ★ THE ATOM NAMES BELOW ARE THE FIXTURE'S, NOT THE LIBRARY'S. The library mints no atom name from
-# a scheme of its own (`den-hoag-h2yp` law 2, spec R§1.7); these strings are what a caller writes,
+# a scheme of its own; these strings are what a caller writes,
 # and the shape they spell — a colon-joined pair — is this fixture's convention and travels no
 # further than this file.
 { }:

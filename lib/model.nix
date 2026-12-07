@@ -10,7 +10,7 @@
 # with no caller would rebuild the wiring gap one layer up — which is the finding this whole
 # commission exists to close.
 #
-# ── EACH PASS IS SOLVED FROM SCRATCH; NO VERDICT CROSSES A PASS BOUNDARY (den-hoag-ea3j4, arm (ii)) ──
+# ── EACH PASS IS SOLVED FROM SCRATCH; NO VERDICT CROSSES A PASS BOUNDARY ──
 # `solve` takes `{ program, interpretation }`. The interpretation is a LIST of `{ atom, verdict }`
 # the caller ASSERTS at this pass — an input of this pass alone, restated at a later pass if it is
 # to hold there. It carries NO default here for the same reason it carries none there: a defaulted
@@ -96,7 +96,7 @@ let
   # `tryEval` contains it (ADR-0025 item 1); no result exists on either reading.
   #
   # ★ THE REQUIREDNESS IS READABLE IN-LANGUAGE, WHICH IS WHY THIS CONSTRUCTOR IS PUBLISHED.
-  # The door publishes its contract as data (den-hoag-7gp66 P2, rule 1, OQ14 (β)): `__contract`,
+  # The door publishes its contract as data: `__contract`,
   # and the map `prelude.functionArgs mkModel` reads, which marks each field required (`false`), so
   # a consumer — and a cell — can assert that `adjudication` is required rather than discovering it
   # from a crash (`ci/tests/adjudication.nix`). The four fields are configuration with no natural
@@ -242,7 +242,7 @@ let
       }
     );
   # What `mkModelCore` reads of `solved` (gen-scope's solve record) and what `ruleEdges` reads of a
-  # result record (`model`'s answer). Each refuses a wrong shape by name (den-hoag-l3cwb); the core
+  # result record (`model`'s answer). Each refuses a wrong shape by name; the core
   # `model` calls with a record it built itself stays unchecked.
   solvedFields = {
     trueAtoms = "stringList";
@@ -297,7 +297,7 @@ let
   # `false` would withhold every negative answer forever. `interpretation` carries none either, for
   # the reason gen-scope states at its own parameter. Absence is a decision, so the caller makes it.
   #
-  # ── `prior` IS THE OMISSION GUARD, AND NOTHING ELSE (den-hoag-ea3j4, owner-ruled arms (B), (ii)) ──
+  # ── `prior` IS THE OMISSION GUARD, AND NOTHING ELSE (owner-ruled) ──
   # A stepping caller hands this pass the previous pass's RECORD. No verdict of it is read: this
   # pass is solved from scratch over its own cumulative program, at its own `complete`, under its
   # own `interpretation`. What `prior` guards is the cumulation itself. A prior pass's verdicts are
@@ -313,12 +313,12 @@ let
   # first or single pass states `prior = null`, and that is the base case: nothing to have
   # resubmitted.
   #
-  # ONE KEYED RECORD, OPEN (den-hoag-7gp66 P2, rule 5 and the keyed-record ruling, as `mkModel`
+  # ONE KEYED RECORD, OPEN (the keyed-record ruling, as `mkModel`
   # above): `program` is the subject, but `interpretation`, `complete` and `prior` are three
   # configuration operands with no natural order, so the four stay one record whose fields are
   # named at the call site. A missing field — `prior` above all, which has no default — is refused
-  # by name and CATCHABLY at the application; the native formal it replaces aborted uncatchably
-  # (den-hoag-ea3j4 landing gate Q4). An extra field is admitted (R5).
+  # by name and CATCHABLY at the application; the native formal it replaces aborted uncatchably.
+  # An extra field is admitted (R5).
   model =
     prelude.door
       {

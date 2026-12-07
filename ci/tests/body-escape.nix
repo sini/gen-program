@@ -3,7 +3,7 @@
 #
 # The per-firing check is the whole difference between a declared codomain and an inert one
 # (ADR-0008: the licence is the contract, and an uncontracted projection rots into vacuity). It
-# was the declared escape's firing path; the escape is retired (den-hoag-lwbb1 unit 3, U3r) and the
+# was the declared escape's firing path; the escape is retired and the
 # check is `codomainBreaches`, which the gen-rules door applies at every firing. All three
 # directions are seeded — an emission outside `emits`, a member-binding key outside `binds`, an
 # exclusion outside `suppresses` — and the green control is the same firing under its honest

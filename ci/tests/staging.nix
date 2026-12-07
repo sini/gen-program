@@ -122,7 +122,7 @@ in
     };
 
     # A declaration relating nothing must SAY so: `relata` carries no default. At the door it is a
-    # positional operand (den-hoag-7gp66 P2, rule 4), so it is not among the published options, and
+    # positional operand, so it is not among the published options, and
     # as data a record without it is refused by name (`ci/tests-error.nix`).
     test-relata-is-a-required-field-of-a-declaration = {
       expr = builtins.elem "relata" genProgram.declaration.__contract.optional;

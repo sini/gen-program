@@ -1,8 +1,8 @@
 # THE DECLARATIONS OF FIRED POLICY BODIES: `instanceDeclarations`, the bridge from the policy-body
 # algebra (`body`, `groundInstances`) to the rule algebra (`declaration`, `program`).
 #
-# Spec of record: den-ag-design specs/2026-11-16-gen-program-rules-of-bridge-spec.md (carrier
-# den-hoag-rulesof-fold-w9vlp), under its spec gate's conditions.
+# Spec of record: den-ag-design specs/2026-11-16-gen-program-rules-of-bridge-spec.md,
+# under its spec gate's conditions.
 #
 # `instanceDeclarations { fact; abnormal; } applications` fires each application through
 # `groundInstances` and returns `{ declarations; firings; }`: the declarations `program` takes, and
@@ -292,7 +292,7 @@ let
       );
 in
 {
-  # A keyed record (den-hoag-7gp66 P2): two configuration operands with no natural order, every field
+  # A keyed record: two configuration operands with no natural order, every field
   # required, and open (R5), as `body` and `model` are.
   instanceDeclarations = prelude.door {
     name = who;

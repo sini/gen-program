@@ -313,7 +313,7 @@ in
       ];
     };
 
-    # ── PROMOTION (den-hoag-2quxu) ──
+    # ── PROMOTION ──
     # Binary control: promote-free input publishes no promotion, so `candidates` and `reached` above
     # are the whole answer.
     test-promote-free-input-promotes-nothing = {

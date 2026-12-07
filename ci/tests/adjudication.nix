@@ -15,7 +15,7 @@
 #   (i)   INDEPENDENCE — the field is present on a result whose `provenance` is EMPTY and on one
 #         whose `provenance` is POPULATED, proving it is not `provenance` under another name.
 #   (ii)  REQUIREDNESS — the field carries no default, so a construction that omits it does not
-#         apply. The constructor is a door (den-hoag-7gp66 P2, OQ14 (β)) that publishes its
+#         apply. The constructor is a door that publishes its
 #         contract as data, so what a CELL reads is that contract, through the functor-aware
 #         `prelude.functionArgs`; the door's refusal of an omitted field is caught and named
 #         (`ci/tests-error.nix`). The mutant beside it is a constructor with the field DEFAULTED,

@@ -182,7 +182,7 @@ in
     # `grounding` measures 0 occurrences across both paper corpora; the act of turning declarations
     # into ground rules has no term, so this library publishes none for it and names the RESULT
     # instead. The RESULT's collocations — `ground instance`, `ground atom` — do resolve, and
-    # `groundInstances` (den-hoag-lwbb1 unit 3, the interpreter, ruled name) is one: they are struck
+    # `groundInstances` (the interpreter, ruled name) is one: they are struck
     # before the stems are matched, so the noun is admitted and the verb still is not.
     test-no-published-identifier-names-the-act-of-translation = {
       expr = prelude.filter (

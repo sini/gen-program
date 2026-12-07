@@ -2,7 +2,7 @@
 #
 # ★ THE ARMED CELL IS THE POINT OF O2. `deriveCodomain`'s signature has no context parameter —
 # the checker is its own by-construction proof that no derived fact depends on the firing
-# context. Here that is ARMED rather than asserted. On terms (den-hoag-lwbb1 unit 3) a slot is data
+# context. Here that is ARMED rather than asserted. On terms a slot is data
 # the walk reads, so the arming is in RESOLUTION: every term slot of the armed body refuses when
 # resolved at any context, and its door clause's door detonates when called. The body derives its
 # codomain clean; the control beside it resolves the same body and refuses, so the arming is live.

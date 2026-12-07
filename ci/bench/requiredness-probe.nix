@@ -2,7 +2,7 @@
 # without its adjudication field.
 #
 # `ci/tests/adjudication.nix` asserts that `adjudication` is a REQUIRED field of the published
-# contract. Since den-hoag-7gp66 P2 the constructor is a door, so the refusal is a thrown value
+# contract. The constructor is now a door, so the refusal is a thrown value
 # that `tryEval` contains and `ci/tests-error.nix` pins to the byte
 # (`test-mkModel-missing-adjudication-message`); the native formal before it aborted uncatchably.
 # This probe stays as the same refusal read where a person or a CI step reads an EXIT STATUS:
@@ -19,11 +19,11 @@
 # `$PIPESTATUS`. A probe whose failure arm is read through a pipe can report success while the
 # thing it probes is broken.
 #
-# MEASURED, 2026-09-29, nix 2.34.8 (re-derived at den-hoag-ea3j4: the previous fixture passed a
+# MEASURED, 2026-09-29, nix 2.34.8 (re-derived later: the previous fixture passed a
 # retired `carried` option and read a retired `authored` field, so its CONTROL arm had died):
 #   dropped  ⇒ exit 1, "error: function 'mkModel' called without required argument 'adjudication'"
 #   attached ⇒ exit 0, the record's own attribute names
-# RE-MEASURED, 2026-10-03 (den-hoag-7gp66 P2 L3): at gen-program 8ee37c2 BOTH arms exited 1 with
+# RE-MEASURED, 2026-10-03: at gen-program 8ee37c2 BOTH arms exited 1 with
 # "called without required argument 'algebra'" — the import below predated the library's `algebra`
 # and `identity` formals, so the control arm had died again. With them wired:
 #   dropped  ⇒ exit 1, "gen-program.mkModel: required field 'adjudication' is missing (…)"

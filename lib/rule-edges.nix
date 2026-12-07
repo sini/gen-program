@@ -75,7 +75,7 @@ let
     inherit (d) label;
   };
 
-  # POSITIONAL (den-hoag-7gp66 P2, rule 4): `ruleEdges model declarations`. The declarations are
+  # POSITIONAL: `ruleEdges model declarations`. The declarations are
   # what is read, so they are the subject and go last; the model they are read against is
   # configuration. Positional arity is structural, so the P1 record check retires.
   ruleEdges =

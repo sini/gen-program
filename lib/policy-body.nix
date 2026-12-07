@@ -1,10 +1,10 @@
 # THE POLICY-BODY ALGEBRA, ON TERMS: registration-time normal forms whose codomain is READ, never
 # fired for, and the interpreter that resolves an admitted body at a context.
 #
-# Spec of record: den-ag-design specs/2026-08-26-gen-policy-body-algebra-spec.md (carrier
-# den-hoag-0o6mh; governing ruling den-hoag-nzu9 arm (c) — terms as the normal form, closures as a
+# Spec of record: den-ag-design specs/2026-08-26-gen-policy-body-algebra-spec.md (the
+# governing ruling: terms as the normal form, closures as a
 # declared escape carrying the codomain contract), made terms-only by
-# specs/2026-10-02-gen-program-terms-only-spec.md (den-hoag-lwbb1 unit 3, U3a) over the approved
+# specs/2026-10-02-gen-program-terms-only-spec.md over the approved
 # design specs/2026-10-01-gen-first-order-rules-design.md Section 4.
 #
 # ── THE PROBLEM THIS RETIRES ──
@@ -42,7 +42,7 @@
 # errors `tryEval` cannot contain (spec §2.4, P-1 re-scope).
 #
 # ── THE NAMES ARE THE RULED MECHANISM COLUMN'S ──
-# The five constructors take substrate names from den-hoag-12xc's owner-approved two-column
+# The five constructors take substrate names from the owner-approved two-column
 # mapping: `member`, `deliver`, `edge`, `suppress`, `realize`. den's v1 verbs stay at the framework
 # surface as den's vocabulary-map entries; no identifier here utters them.
 {
@@ -483,7 +483,7 @@ let
 
   isDeclaredSet = d: d == null || (isList d && all isString d);
 
-  # ONE KEYED RECORD, OPEN (den-hoag-7gp66 P2, rule 5 and the keyed-record ruling): the clauses are
+  # ONE KEYED RECORD, OPEN (the keyed-record ruling): the clauses are
   # what is admitted, and `name` and `declared` are two configuration operands with no natural
   # order, so the three stay one record. The door refuses a missing field by name and catchably at
   # the application, and admits an extra one (R5). `declared` is REQUIRED: `null` is written for
@@ -675,7 +675,7 @@ let
   # held or applied: `captured` is handed back to the door unopened (G5). Validating the door's
   # output against its declared codomain is the door's (design Section 4), so it is not re-checked.
   #
-  # OPTIONS FIRST, THEN POSITIONAL (den-hoag-7gp66 P2, rules 2 and 4): `groundInstances { door ?
+  # OPTIONS FIRST, THEN POSITIONAL: `groundInstances { door ?
   # null; sources ? { }; } context body`. The two defaulted fields are one closed options set; the
   # body is what is interpreted, so it is the subject and goes last, and the context it is resolved
   # at is environment, which is configuration (rule 4).

@@ -95,7 +95,7 @@
 # ★★ A SECOND WITNESS BESIDE THE PUBLISHED ONE: a differential against an enumerator applying NO
 # restriction at all — the full powerset of the Herbrand base, every total interpretation tested
 # for stability.
-#   · The gate's run (`den-hoag-mpb7`, gate contact), which is the stronger instrument and the one
+#   · The gate's run, which is the stronger instrument and the one
 #     to cite: a negation-biased generator FILTERED to partial well-founded models, giving **188
 #     live programs, all of them having stable models** under full-powerset enumeration. Clean
 #     **0/188** disagreements against a seeded restriction caught **126/188**.
@@ -160,7 +160,7 @@ let
   # ── THE ADJUDICATION ──
   # Total: every branch returns a NAMED outcome with its ground. There is no path that returns
   # nothing, and none that returns an outcome without saying what decided it.
-  # ONE KEYED RECORD, OPEN (den-hoag-7gp66 P2, rule 5 and the keyed-record ruling): the model is
+  # ONE KEYED RECORD, OPEN (the keyed-record ruling): the model is
   # what is judged, and `program` and `interpretation` are two configuration operands with no
   # natural order, so the three stay one record named at the call site. A missing field is refused
   # by name and catchably at the door; an extra one is admitted (R5). `adjudicateCore` is the
@@ -262,7 +262,7 @@ let
         searched = true;
         candidatesTested = final.tested;
       };
-  # ── A CONFIGURATION OPERAND'S FORM (den-hoag-l3cwb, ADR-0025 item 1) ──
+  # ── A CONFIGURATION OPERAND'S FORM (ADR-0025 item 1) ──
   # A record operand is read field by field, so a wrong shape reaches the evaluator's own
   # "attribute missing" / "expected a set" — an abort `tryEval` cannot contain. `checkOperand door
   # fields v` refuses it by name instead: `v` must be an attrset carrying every field of `fields`

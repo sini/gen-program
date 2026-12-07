@@ -9,7 +9,7 @@
 #
 # ★★ TWO ARMS, BOTH ABLE TO FAIL.
 #   (i)  PERMUTATION — the same declarations in a different presentation order give the same
-#        model. This can genuinely fail: `den-hoag-2qe9` measures v1's answer as ARRIVAL
+#        model. This can genuinely fail: a measurement reads v1's answer as ARRIVAL
 #        DEPENDENT — "an aspect admitted at iteration k because key k was absent STAYS ADMITTED at
 #        the fixpoint where k is present."
 #   (ii) PAST THE CAP — a chain longer than v1's bound yields a model rather than a throw.

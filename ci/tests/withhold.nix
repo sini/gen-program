@@ -4,7 +4,7 @@
 # sound for an atom whose support is negation-free: the positive fragment is monotone, so a later
 # pass cannot retract it. It is NOT sound for an atom resting on `not q` for some `q` no pass has
 # derived YET — a later pass derives `q`, and the served `P:in` becomes a falsified prior claim.
-# Owner-ruled (den-hoag-ea3j4, arm (a)): a `P` verdict answers `included = true` only when the
+# Owner-ruled: a `P` verdict answers `included = true` only when the
 # atom's WHOLE support chain is negation-free, transitively; anything else refuses by name until
 # `complete = true`. van Antwerpen et al. 2016 Lemma 2 licenses the positive serve; vA2018 §4.3's
 # prevention — delay the query until the graph is total — is the withholding, applied per atom.
@@ -20,7 +20,7 @@
 # `prior`, which only guards that resubmission. No verdict crosses a pass boundary, so each pass is
 # its cumulative program solved from scratch — and the FINAL pass must equal that from-scratch
 # evaluation on every shape, including the ones a carried `undefined` used to pin (the second half
-# of this suite, ported from reports/den-hoag-ea3j4-carry-arms-v0.md).
+# of this suite, ported from the carry-arms report).
 {
   genProgram,
   prelude,

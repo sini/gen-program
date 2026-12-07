@@ -40,7 +40,7 @@ let
   # is byte-identical to nixpkgs', so what is anchored below is the text as written above it.
   exactly = msg: "^" + prelude.escapeRegex msg + "$";
   # gen-prelude's refusal text, composed with this library's own literal door, field and accepted
-  # set (den-hoag-7jltk): every assertion kept, none of gen-prelude's wording copied.
+  # set: every assertion kept, none of gen-prelude's wording copied.
   inherit (prelude) refusals;
 
   build =
@@ -102,7 +102,7 @@ let
       inherit complete;
     };
   edgesAt = complete: declarations: genProgram.ruleEdges (modelOf complete declarations) declarations;
-  # ── the promotion fixtures (den-hoag-2quxu) ──
+  # ── the promotion fixtures ──
   # `u:a` is a promoted head on a negative cycle, so the well-founded model leaves it UNDEFINED;
   # `r:a:b` is a labelled fact beside it, T. One verdict map serves both reads, so each refuses.
   promoting = relata: {
@@ -296,7 +296,7 @@ in
       );
     };
 
-    # ── THE IDENTIFIER DOORS (den-hoag-bkdkg) ──
+    # ── THE IDENTIFIER DOORS ──
     # A record where a name goes — the node VALUE in place of its identifier — used to be admitted by
     # `declaration` and abort past `tryEval` in `program`/`unresolvedRelata`. It is now refused at the
     # one door all three normalise through, by that door's name, and the frozen set's own entries at
@@ -389,7 +389,7 @@ in
       expectedError.msg = exactly "gen-program: the membership 'not-derived-here' is not derived at this pass, but the relation is still growing (complete = false), so a NEGATIVE answer is not yet sound — a later pass may derive it. van Antwerpen et al. 2018 §4.3 delays such a query rather than answering it; read `flag` and handle 'P'";
     };
 
-    # ── THE DOOR-CHECK BYTES (den-hoag-7gp66 P2) — R6's naming, pinned per door. `ci/tests/door-
+    # ── THE DOOR-CHECK BYTES — R6's naming, pinned per door. `ci/tests/door-
     # checks.nix` pins that each door's violations are CATCHABLE at the application; a boolean
     # cannot see WHICH refusal fired, so WHICH is pinned here, one golden per door and failure mode.
     # `program`, `unresolvedRelata` and `ruleEdges` are positional (rule 4): their arity is
@@ -413,7 +413,7 @@ in
         ] "interpretation"
       );
     };
-    # den-hoag-ea3j4 landing gate Q4: `prior` is REQUIRED (arm (ii)) and was a native formal, so a
+    # `prior` is REQUIRED (arm (ii)) and was a native formal, so a
     # call without it aborted uncatchably. The door names it.
     test-model-missing-prior-message = {
       expr = genProgram.model {
@@ -457,7 +457,7 @@ in
       );
     };
     # A `when` shaped like an Either-left is recognised as the algebra's refusal only by gen-algebra's
-    # `isRefusal` (den-hoag-s1ua7): a `left` that is not a set, or whose code is not a string, is not a
+    # `isRefusal`: a `left` that is not a set, or whose code is not a string, is not a
     # literal and refuses by the door's name, where the interpolation aborted past `tryEval`; a real
     # refusal's code is still named.
     test-declaration-when-left-not-a-set = {
@@ -516,7 +516,7 @@ in
       );
     };
 
-    # den-hoag-ea3j4 — the three refusals the multi-pass protocol names.
+    # The three refusals the multi-pass protocol names.
     test-withheld-negative-support-message = {
       expr =
         (
@@ -677,8 +677,8 @@ in
       expr = (genProgram.declaration { label = 42; } ab "h").head;
       expectedError.msg = exactly "gen-program.declaration: the label is a int, expected an edge label (a string) or null";
     };
-    # ── OPERAND DOORS (den-hoag-l3cwb): a wrong-shaped configuration operand is refused by name ──
-    # ── PROMOTION (den-hoag-2quxu): every refusal names its head and its ground ──
+    # ── OPERAND DOORS: a wrong-shaped configuration operand is refused by name ──
+    # ── PROMOTION: every refusal names its head and its ground ──
     test-declaration-refuses-a-promote-that-is-not-a-string = {
       expr = (genProgram.declaration { promote = 42; } { left = "a"; } "h").head;
       expectedError.msg = exactly "gen-program.declaration: promote is a int, expected a relation kind (a string) or null";

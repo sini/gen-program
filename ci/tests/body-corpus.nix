@@ -12,7 +12,7 @@
 # was a hand-maintained under-count (the firing at :81-83 confirms `host` is a payload key), and
 # the oracle adjudicates AGAINST the walk's answer being trimmed to match the site.
 #
-# ★ TERMS ONLY (den-hoag-lwbb1 unit 3): four of the seven cross the door (the fixture says why), so
+# ★ TERMS ONLY: four of the seven cross the door (the fixture says why), so
 # their "derived" row is the codomain contract the door clause DECLARES, read without firing exactly
 # as an escape's was. The derivation-equals-observation cell is what keeps those four honest: the
 # observation fires the registered closure through the interpreter and the door, at a real context,

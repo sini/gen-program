@@ -14,14 +14,14 @@
     # library compares values that cross the boundary between the two, and two prelude instances
     # would make an equality cell a question about which copy answered. It is declared rather than
     # read through gen-scope's pin because the refusal cells compose their expected text through
-    # this instance's `refusals` (den-hoag-7jltk), and that is the copy every door here throws from.
+    # this instance's `refusals`, and that is the copy every door here throws from.
     gen-prelude.url = "github:sini/gen-prelude";
     gen-scope.url = "github:sini/gen-scope";
     gen-scope.inputs.gen-prelude.follows = "gen-prelude";
     gen-scope.inputs.gen-graph.inputs.gen-prelude.follows = "gen-prelude";
     gen-scope.inputs.gen-algebra.follows = "gen-algebra";
 
-    # The one term algebra (den-hoag-lwbb1 unit 1) and the minting authority it is applied to,
+    # The one term algebra and the minting authority it is applied to,
     # reached THROUGH gen-scope's pin for the prelude's reason above: two mints in one acceptance
     # run would make an identity cell a question about which copy answered.
     gen-algebra.url = "github:sini/gen-algebra";

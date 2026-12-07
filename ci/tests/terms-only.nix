@@ -1,4 +1,4 @@
-# THE TERMS-ONLY GATING ORACLE (den-hoag-lwbb1 unit 3, U3a; den-ag-design
+# THE TERMS-ONLY GATING ORACLE (den-ag-design
 # specs/2026-10-02-gen-program-terms-only-spec.md §3a, with the spec gate's conditions C1, C2, P4,
 # P7 and P9).
 #
@@ -538,7 +538,7 @@ in
         true
       ];
     };
-    # The rule mint's DECISION site answers off the minted arm (den-hoag-dg8d1): a condition term with
+    # The rule mint's DECISION site answers off the minted arm: a condition term with
     # no identity (built by an instance with no minting authority) makes the rule unmintable by name,
     # read through gen-algebra's `identityOf`, an answer and not an abort.
     test-rule-over-a-term-with-no-identity-answers-unmintable = {
@@ -563,7 +563,7 @@ in
         true
       ];
     };
-    # ENUMERATED EXCEPTION, ADR-0025 item 1 (den-hoag-evolg): context keys are an open world, so the
+    # ENUMERATED EXCEPTION, ADR-0025 item 1: context keys are an open world, so the
     # `sources` OPTION placed in the context map is a coordinate named `sources`, which D narrows
     # away like any other extra key. The firing equals the option-omitted one and differs from the
     # correct call. A change that refuses or reads the misplaced key reds this cell by design.
@@ -842,7 +842,7 @@ in
     };
 
     # ── U3r: THE ESCAPE'S RETIREMENT (spec §2.10) ──
-    # `escape` and `fireEscape` are no published names (den-hoag-ufv7b). The green twin is the
+    # `escape` and `fireEscape` are no published names. The green twin is the
     # door's own path: a door clause admitted through `body` in the same run.
     test-escape-is-no-name = {
       expr = {

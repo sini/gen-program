@@ -1,4 +1,4 @@
-# THE OPERAND DOORS, VALUE PLANE (den-hoag-l3cwb) — what the operand checks leave ANSWERING. The
+# THE OPERAND DOORS, VALUE PLANE — what the operand checks leave ANSWERING. The
 # refusals by message are cells in `ci/tests-error.nix`; these are the tagged-value refusals of
 # `groundInstances` (its regime is "refusals are tagged values", not throws) and the
 # paths the checks keep legal.

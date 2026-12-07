@@ -5,7 +5,7 @@
 # absence claim without its positive control is not a measurement. The F1 structural code gets
 # the same treatment: the seeded `when`-on-ForEach is the spec's own v0 witness defect, and its
 # green control is a ForEach carrying its guard at the skeleton (the corpus fixture's fleet-to-envs;
-# env-to-hosts, the original witness, now crosses the door, den-hoag-lwbb1 unit 3).
+# env-to-hosts, the original witness, now crosses the door).
 #
 # ★ REFUSALS ARE VALUES, NOT THROWS — asserted as such: `tryEval` succeeds on every one of them
 # (`tryEval` cannot catch every failure form, which is why the discipline is tagged values in the

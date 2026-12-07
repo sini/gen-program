@@ -4,7 +4,7 @@
 # modules/den: policies/fleet.nix, defaults.nix, classes/home-platform.nix,
 # batteries/nix-on-droid.nix).
 #
-# ★ TERMS ONLY (den-hoag-lwbb1 unit 3, spec §2.11). Three policies are expressible in the term
+# ★ TERMS ONLY. Three policies are expressible in the term
 # algebra's vocabulary and are written as terms. The other four compute with what the vocabulary
 # does not have — or-defaults with `unique`/`filter` inside `over`, a dynamic attribute path, a
 # comparison of two reads, `hasPrefix` — so they CROSS THE DOOR as door clauses: a first-order

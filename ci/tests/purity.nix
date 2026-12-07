@@ -129,7 +129,7 @@ let
   # for nixpkgs. Every gen-program source but TWO carries it — `lib/budget.nix` is a bare attrset of
   # tuning constants that takes no argument at all and so names no substrate. Before Arm A the root
   # `flake.nix` was the other exclusion, declaring no inputs and so naming no dependency; Arm A
-  # (owner-ruled 2026-09-16: `den-hoag-4dfsv` §4.2) declares `gen-prelude` as a flake input, so
+  # (owner-ruled 2026-09-16) declares `gen-prelude` as a flake input, so
   # `flake.nix` now names the same substrate the standalone entry does and carries the token too.
   # `lib/budget.nix` remains the sole exclusion, so the expected list stays a proper subset of the
   # manifest, one entry narrower than before.
