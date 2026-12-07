@@ -114,7 +114,7 @@ let
       };
       why =
         if builtins.isFunction t then
-          "a function `when` stays unlowerable (fuci G1); a closure crosses the gen-rules door"
+          "a function `when` stays unlowerable; a closure crosses the gen-rules door"
         # A refusal is recognised only by gen-algebra's own predicate, exact to `refuse`'s string code;
         # any other `left`-shaped value is not a literal, and says so below.
         else if isRefusal t then
