@@ -291,7 +291,7 @@ built record's `reserved` field and the wrapper around the program · the `onlyA
 
 ★ **The vanishing surface is not fixed; it has no expression.** The subtraction that hid the minted
 atoms again was itself a place content could vanish; with no minted atoms there is nothing to
-subtract. And `den-hoag-h2yp` law 2's discharge is stronger than the prefix ever made it: not "the
+subtract. And the topology-agnosticism law's discharge (no topology and no kind relationships encoded in the machinery) is stronger than the prefix ever made it: not "the
 library's own names are fenced off" but **the library has none**.
 
 ## The names, and the per-primary check each one owes

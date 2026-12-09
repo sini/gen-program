@@ -113,7 +113,7 @@ in
     ]),
   scope ? inputs.gen-scope or (dep [ "gen-scope" ]),
   # The term algebra and ADR-0034's one minting authority, both dependency-free leaves taken
-  # directly, as gen-scope takes `identity` (den-hoag-lwbb1 unit 3, spec §2.1).
+  # directly, as gen-scope takes `identity`.
   algebra ? inputs.gen-algebra or (dep [ "gen-algebra" ]),
   identity ? inputs.gen-identity or (dep [ "gen-identity" ]),
 }:
