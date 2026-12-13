@@ -222,6 +222,89 @@ in
       expected = [ shedEdge ];
     };
 
+    # ── THE FALSE SET (ADR-0019 `declined`) ──
+    # The off plant's edge is declined; the on arm declines nothing. `reached` and `declined`
+    # partition the labelled edges.
+    test-an-edge-resolved-off-is-declined = {
+      expr = off.declined;
+      expected = [ shedEdge ];
+    };
+    test-an-included-edge-is-not-declined = {
+      expr = on.declined;
+      expected = [ ];
+    };
+    # An edge is a property of the membership: with one head of it included it is reached and not
+    # declined; with every head off it is declined once.
+    test-an-edge-is-declined-only-when-every-head-is-off = {
+      expr =
+        map
+          (
+            g:
+            let
+              r = edgesOf {
+                declarations = [
+                  {
+                    head = "r:a:b";
+                    pos = [ "g" ];
+                    relata = ab;
+                    label = "r";
+                  }
+                  {
+                    head = "s:a:b";
+                    pos = [ "h" ];
+                    relata = ab;
+                    label = "r";
+                  }
+                ]
+                ++ map (x: {
+                  head = x;
+                  relata = [ ];
+                }) g;
+                frozen = ab;
+              };
+            in
+            {
+              inherit (r) reached declined;
+            }
+          )
+          [
+            [ "g" ]
+            [ ]
+          ];
+      expected = [
+        {
+          reached = [
+            {
+              from = "a";
+              to = "b";
+              label = "r";
+            }
+          ];
+          declined = [ ];
+        }
+        {
+          reached = [ ];
+          declined = [
+            {
+              from = "a";
+              to = "b";
+              label = "r";
+            }
+          ];
+        }
+      ];
+    };
+    # A promoted head off declines no edge: its incident edges are the mint's, never `reached`'s.
+    test-declined-holds-no-promotion-edge = {
+      expr = tieOff.declined;
+      expected = [ shedEdge ];
+    };
+    # The FALSE set reads the model, as `reached` does.
+    test-control-declined-forces-the-model = {
+      expr = forces noModel.declined;
+      expected = false;
+    };
+
     # `candidates` is the declared edge set, complete at registration, and never forces the model.
     # The same throw under `reached` is the arm that shows the probe can fail.
     test-candidates-never-force-the-model = {
@@ -248,6 +331,7 @@ in
       expected = {
         candidates = [ ];
         reached = [ ];
+        declined = [ ];
         promotions = [ ];
         promoted = [ ];
       };
@@ -290,6 +374,7 @@ in
             label = "r";
           }
         ];
+        declined = [ ];
         promotions = [ ];
         promoted = [ ];
       };

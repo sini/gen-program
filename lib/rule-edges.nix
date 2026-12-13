@@ -18,6 +18,12 @@
 # · `reached` — the candidates whose head the model includes: ADR-0019's reached projection. An edge
 #   that resolves off is absent, indistinguishable from one that never existed. `reached ⊆
 #   candidates` by construction: it is a filter of the same keyed set.
+# · `declined` — the labelled edges whose every head the model resolves FALSE: ADR-0019's FALSE set,
+#   published beside the edges. `reached` and `declined` partition the labelled edges, so an edge one
+#   head includes is never declined while another head of it is false; an edge is a property of the
+#   membership, not of one rule. It is read off the same verdict map under the same refusals, so a U
+#   head refuses it as it refuses `reached`: under ADR-0019 a refused condition is not off. A consumer
+#   reads it to explain an absence, never to fold, count or order over it.
 # Neither is a graph and neither is a resolver: the caller appends `reached` to its declared edges,
 # one edge list, one graph (ADR-0012).
 #
@@ -59,7 +65,8 @@
 # names an edge head as an edge and a promoted head as a node.
 #
 # COST: linear in the labelled and promoted declarations — one keyed grouping by head per kind, one
-# rule-index lookup per declaration and one `resolve` per head.
+# rule-index lookup per declaration and one `resolve` per head; `declined` adds one keyed set over
+# the labelled heads, built only when it is read.
 {
   prelude,
   declaration,
@@ -199,6 +206,19 @@ let
               verdicts
           );
       reached = builtins.attrValues (prelude.filterAttrs (h: _: included.${h}.included) settledKeyed);
+      # Keyed by the edge itself, so a declined edge is listed once and an edge some head reaches is not
+      # declined: the same partition the edge set is built under.
+      edgeName = builtins.toJSON;
+      reachedEdges = builtins.listToAttrs (map (e: prelude.nameValuePair (edgeName e) null) reached);
+      declined = builtins.attrValues (
+        builtins.listToAttrs (
+          map (e: prelude.nameValuePair (edgeName e) e) (
+            builtins.filter (e: !(reachedEdges ? ${edgeName e})) (
+              builtins.attrValues (prelude.filterAttrs (h: _: !included.${h}.included) settledKeyed)
+            )
+          )
+        )
+      );
       promoted = builtins.attrValues (
         prelude.filterAttrs (h: _: included.${h}.included) settledPromotions
       );
@@ -207,6 +227,7 @@ let
       inherit
         candidates
         reached
+        declined
         promotions
         promoted
         ;

@@ -135,9 +135,9 @@ in
     ;
 
   # ── THE SOLVED MODEL'S EDGES ──
-  # `ruleEdges model declarations` → `{ candidates, reached, promotions, promoted }`: the declared
-  # edge set of the labelled declarations, and the part of it the model includes, as plain edge
-  # records; and the promoted heads' promotion records, all of them and the included ones, which
+  # `ruleEdges model declarations` → `{ candidates, reached, declined, promotions, promoted }`: the
+  # declared edge set of the labelled declarations, the part of it the model includes and the part it
+  # resolves false (ADR-0019's FALSE set), as plain edge records; and the promoted heads' promotion records, all of them and the included ones, which
   # the caller mints.
   inherit (edging) ruleEdges;
 

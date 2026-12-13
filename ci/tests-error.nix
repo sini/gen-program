@@ -622,6 +622,25 @@ in
         ]).reached;
       expectedError.msg = exactly "gen-program.ruleEdges: 'r:a:b' is UNDEFINED (U); an edge has no third value, so the membership can be carried into the graph neither as an edge nor as its absence, and is refused rather than collapsed. Read its answer through the model's `resolve` and handle 'U'";
     };
+    # ADR-0019: a condition the evaluator refused is not off, so the FALSE set refuses a U head with
+    # the same message `reached` does; the cell above is its control.
+    test-rule-edges-declined-refuses-an-undefined-labelled-membership = {
+      expr =
+        (edgesAt true [
+          {
+            head = "r:a:b";
+            neg = [ "h:a:b" ];
+            relata = ab;
+            label = "r";
+          }
+          {
+            head = "h:a:b";
+            neg = [ "r:a:b" ];
+            relata = ab;
+          }
+        ]).declined;
+      expectedError.msg = exactly "gen-program.ruleEdges: 'r:a:b' is UNDEFINED (U); an edge has no third value, so the membership can be carried into the graph neither as an edge nor as its absence, and is refused rather than collapsed. Read its answer through the model's `resolve` and handle 'U'";
+    };
     # A negation-free head is served `included = true` under P; the SET still refuses, because its
     # absences are the negatives a growing relation withholds.
     test-rule-edges-refuses-a-growing-relation = {

@@ -233,16 +233,19 @@ other.
 A declaration may carry a **`label`**. It then asserts that its head, when included, **is** the
 edge `{ from = relata[0]; to = relata[1]; label; }` — the label is the rule's own, never parsed out
 of the atom, and the endpoints are relata that already passed the frozen-set check.
-`ruleEdges model declarations` returns two plain edge lists (and two promotion lists, below):
+`ruleEdges model declarations` returns three plain edge lists (and two promotion lists, below):
 
 - **`candidates`** — every labelled edge, whatever it resolves to. A function of the declarations
   alone: it never forces `model`, so a gate over the declared edges reads it at registration.
 - **`reached`** — the candidates whose head the model includes. An edge that resolves off is
   absent. The caller appends it to its declared edges: one edge list, one graph.
+- **`declined`** — the candidates whose every head the model resolves false: the false set, published
+  beside the edges. `reached` and `declined` partition the labelled edges. It explains an absence;
+  it is never folded, counted or ordered over.
 
 An edge is a property of the membership, so the set is keyed by head: agreeing declarations of one
 head collapse and conflicting ones refuse. An edge list has no third value and no flag, so
-`reached` refuses by name on a `U` head, on a relation still growing (`complete = false`: its
+`reached` and `declined` refuse by name on a `U` head, on a relation still growing (`complete = false`: its
 absences are the negatives that relation withholds), and on a model solved from other
 declarations. One membership's answer stays readable through `resolve`.
 

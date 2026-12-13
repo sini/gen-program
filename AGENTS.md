@@ -97,10 +97,12 @@ document's prose in one cell, so neither side can drift onto the other.
   `{ atom, verdict }` a caller states of atoms at THIS pass, restated at a later pass if it is to
   hold there — and it carries **no default**. `complete` carries none either: a defaulted `true`
   would silently claim the pass sequence had closed.
-- **`ruleEdges`** — `ruleEdges model declarations` → `{ candidates, reached, promotions, promoted }`, plain lists of
+- **`ruleEdges`** — `ruleEdges model declarations` → `{ candidates, reached, declined, promotions, promoted }`, plain lists of
   `{ from, to, label }` edge records, one per labelled head (`from`/`to` are the declaration's two
   relata). `candidates` is every labelled edge whatever it resolves to and never forces `model`;
-  `reached` is the candidates whose head the model includes. Declarations of one head that agree
+  `reached` is the candidates whose head the model includes; `declined` is the candidates whose every
+  head the model resolves false (ADR-0019's false set), so the two partition the labelled edges, under
+  the same refusals. Declarations of one head that agree
   collapse to one edge and ones that conflict refuse, as does a labelled declaration not relating
   exactly two. `reached` refuses by name, naming every offending head, on an undefined (`U`)
   head, on a relation still growing (`complete = false`), and on a labelled declaration that is not
