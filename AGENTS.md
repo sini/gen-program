@@ -374,8 +374,8 @@ name — the cheapest discharge available, and also asserted with a control.
   silent**. That is a change to this library's premise, and it announces itself nowhere.
 - **ADR-0008 §3's `bounded well-defined`.** It takes two of Vogt's three conjuncts, so an
   arbitrary user-supplied function inside a declaration is what makes the translation's TOTALITY a
-  question. This library states the precondition and supplies no missing conjunct; the debt is
-  `den-hoag-xin3`'s.
+  question. This library states the precondition and supplies no missing conjunct: ADR-0008 §3
+  omits finiteness by ruling, at Vogt's stated price, so totality is not guaranteed.
 - ★★★ **The contract on `carried` — STATED, NOT ENFORCED.** `carried` is meant to be the atoms
   whose verdict at the previous pass was `undefined`, and nothing checks it — nor can it be checked
   here, since the previous pass's model is not an argument to the construction. **A caller who
