@@ -182,11 +182,11 @@ let
           "an edge or node set";
       growingRead =
         if promotedDecls == [ ] then
-          "`reached`"
+          "`reached` and `declined`"
         else if labelled == [ ] then
           "`promoted`"
         else
-          "`reached` and `promoted`";
+          "`reached`, `declined` and `promoted`";
 
       # The model is checked where it is READ, not before: with nothing labelled or promoted the
       # reads never touch it, and a degenerate subject that carries no model of its own

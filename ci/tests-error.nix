@@ -652,7 +652,7 @@ in
             label = "r";
           }
         ]).reached;
-      expectedError.msg = exactly "gen-program.ruleEdges: the relation is still growing (complete = false), so an edge set read from it would assert a negative for every absent candidate that a later pass may still falsify; read `reached` from the pass that closes the relation, or one membership's answer through the model's `resolve`";
+      expectedError.msg = exactly "gen-program.ruleEdges: the relation is still growing (complete = false), so an edge set read from it would assert a negative for every absent candidate that a later pass may still falsify; read `reached` and `declined` from the pass that closes the relation, or one membership's answer through the model's `resolve`";
     };
     test-rule-edges-refuses-a-model-of-other-declarations = {
       expr =
@@ -813,7 +813,7 @@ in
             label = "r";
           }
         ]).reached;
-      expectedError.msg = exactly "gen-program.ruleEdges: the relation is still growing (complete = false), so an edge or node set read from it would assert a negative for every absent candidate that a later pass may still falsify; read `reached` and `promoted` from the pass that closes the relation, or one membership's answer through the model's `resolve`";
+      expectedError.msg = exactly "gen-program.ruleEdges: the relation is still growing (complete = false), so an edge or node set read from it would assert a negative for every absent candidate that a later pass may still falsify; read `reached`, `declined` and `promoted` from the pass that closes the relation, or one membership's answer through the model's `resolve`";
     };
     test-rule-edges-refuses-a-promotion-of-other-declarations = {
       expr =
