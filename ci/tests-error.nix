@@ -58,6 +58,31 @@ let
     named:
     "gen-program: ${named} is not in the frozen set of relata that strictly earlier passes settled, so it does not resolve — a same-pass reference and a root relatum both reach this refusal by that one path, and neither is named as a cycle because a stratum's in-flight output is not nameable from inside it";
 
+  # `root.` and `a :- root, not b`, growing: `b` is not derived at this pass.
+  growingNegative = genProgram.model {
+    prior = null;
+    program =
+      genProgram.program
+        [ ]
+        [
+          {
+            head = "root";
+            relata = [ ];
+          }
+          {
+            head = "a";
+            pos = [ "root" ];
+            neg = [ "b" ];
+            relata = [ ];
+          }
+        ];
+    interpretation = [ ];
+    complete = false;
+  };
+  notDerivedRefusal =
+    atom:
+    "gen-program: the membership '${atom}' is not derived at this pass, but the relation is still growing (complete = false), so a NEGATIVE answer is not yet sound — a later pass may derive it. van Antwerpen et al. 2018 §4.3 delays such a query rather than answering it; read `flag` and handle 'P'";
+
   # The two withheld answers on the resolved relation. Each is a FIELD that refuses rather than a
   # field that is absent, so what a consumer meets is a sentence naming the membership and the
   # reason — not a missing attribute naming nothing.
@@ -407,6 +432,21 @@ in
       expectedError.msg = exactly "gen-program: the membership 'not-derived-here' is not derived at this pass, but the relation is still growing (complete = false), so a NEGATIVE answer is not yet sound — a later pass may derive it. van Antwerpen et al. 2018 §4.3 delays such a query rather than answering it; read `flag` and handle 'P'";
     };
 
+    # `verdict` refuses an atom not derived at a growing pass with `resolve`'s own message, both for
+    # an atom a rule names (`b`, read by `a :- root, not b`) and for one no rule names.
+    test-verdict-refuses-an-underived-atom-with-resolves-message = {
+      expr = (growingNegative.verdict "b");
+      expectedError.msg = exactly (notDerivedRefusal "b");
+    };
+    test-control-resolve-refuses-the-same-underived-atom-with-the-same-message = {
+      expr = (growingNegative.resolve "b").included;
+      expectedError.msg = exactly (notDerivedRefusal "b");
+    };
+    test-verdict-refuses-an-atom-no-rule-names-with-resolves-message = {
+      expr = (growingNegative.verdict "never-named");
+      expectedError.msg = exactly (notDerivedRefusal "never-named");
+    };
+
     # ── THE DOOR-CHECK BYTES — R6's naming, pinned per door. `ci/tests/door-
     # checks.nix` pins that each door's violations are CATCHABLE at the application; a boolean
     # cannot see WHICH refusal fired, so WHICH is pinned here, one golden per door and failure mode.
@@ -590,7 +630,7 @@ in
           complete = false;
         };
       };
-      expectedError.msg = exactly "gen-program.model: this pass's program drops 1 rule(s) of the prior pass, headed 'r' — every pass resubmits every earlier pass's declarations, because a prior pass's verdicts are not rules and a dropped declaration re-derives nothing it settled";
+      expectedError.msg = exactly "gen-program.model: this pass's program drops 1 rule(s) of the prior pass, headed 'r' — a prior pass's verdicts are not rules, so a dropped rule re-derives nothing it settled. If the declaration still holds, resubmit it. If it came from a firing that this pass's context no longer produces, resubmitting it would keep a conclusion whose premise is gone: leave it out and solve with `prior = null`; that starts a new first pass, so answers read from the earlier records no longer hold";
     };
     test-prior-not-a-record-message = {
       expr = genProgram.model {

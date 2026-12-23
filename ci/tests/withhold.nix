@@ -24,6 +24,7 @@
 {
   genProgram,
   prelude,
+  scope,
   ...
 }:
 let
@@ -51,17 +52,26 @@ let
       scratch = modelOf final [ ] true;
     };
 
-  # The corrected oracle's predicate: the atoms a pass SERVED `included = true` for, that the
-  # from-scratch final graph answers `false`. A withheld answer is not a served one.
+  # The corrected oracle's predicate: the atoms a pass SERVED an answer for, either way and through
+  # either reader, that the from-scratch final graph answers the other way. A withheld answer is not
+  # a served one. Both directions, because a served `false` that a later pass derives is as
+  # contradicted as a served `true` that a later pass retracts; both readers, because `verdict` is
+  # published beside `resolve`, and an oracle reading only `resolve`'s `true` side passed a `verdict`
+  # that answered `"false"` for an atom not yet derived.
   contradictions =
     served: final:
     builtins.filter (
       atom:
       let
         s = builtins.tryEval (served.resolve atom).included;
+        v = builtins.tryEval (served.verdict atom);
         f = final.resolve atom;
       in
-      s.success && s.value && f.flag == "T" && !f.included
+      f.flag == "T"
+      && (
+        (s.success && s.value != f.included)
+        || (v.success && v.value != "undefined" && (v.value == "true") != f.included)
+      )
     ) (final.trueAtoms ++ final.falseAtoms ++ final.undefinedAtoms);
 
   answered = m: atom: (builtins.tryEval (m.resolve atom).included).success;
@@ -475,6 +485,113 @@ let
   };
 
   refuses = v: !(builtins.tryEval v).success;
+
+  # ── AN UNDERIVED ATOM IS WITHHELD BY EVERY READER WHILE THE RELATION GROWS ──
+  # `root.` and `a :- root, not b`, solved growing; the next pass adds the fact `b`. `deep` rests on
+  # `a`, and `p`/`q` are a negation cycle (the `U` control). `never-named` is an atom no rule names.
+  gr =
+    let
+      solve =
+        prior: complete: ds:
+        genProgram.model {
+          program = genProgram.program [ ] ds;
+          interpretation = [ ];
+          inherit complete prior;
+        };
+      first = [
+        (d { head = "root"; })
+        (d {
+          head = "a";
+          pos = [ "root" ];
+          neg = [ "b" ];
+        })
+        (d {
+          head = "deep";
+          pos = [ "a" ];
+        })
+        (d {
+          head = "p";
+          neg = [ "q" ];
+        })
+        (d {
+          head = "q";
+          neg = [ "p" ];
+        })
+      ];
+      grow = solve null false first;
+    in
+    {
+      inherit solve grow;
+      # finished, the same rules
+      same = solve null true first;
+      # the next pass, which adds `b` and closes
+      last = solve grow true (first ++ [ (d { head = "b"; }) ]);
+      # a growing record that ASSERTS `x` true and `z` false, with a reader of each
+      asserted = genProgram.model {
+        prior = null;
+        program =
+          genProgram.program
+            [ ]
+            [
+              (d {
+                head = "y";
+                pos = [ "x" ];
+              })
+              (d {
+                head = "w";
+                pos = [ "z" ];
+              })
+            ];
+        interpretation = [
+          {
+            atom = "x";
+            verdict = "true";
+          }
+          {
+            atom = "z";
+            verdict = "false";
+          }
+        ];
+        complete = false;
+      };
+      atoms = [
+        "root"
+        "a"
+        "b"
+        "deep"
+        "p"
+        "q"
+        "never-named"
+      ];
+    };
+
+  # `verdict` and `resolve` agree on one atom: under `U` the verdict is `"undefined"`; otherwise
+  # both refuse, or both answer and say the same thing.
+  readersAgree =
+    m: atom:
+    let
+      r = m.resolve atom;
+      i = builtins.tryEval r.included;
+      v = builtins.tryEval (m.verdict atom);
+    in
+    if r.flag == "U" then
+      v.success && v.value == "undefined"
+    else
+      (!i.success && !v.success)
+      || (i.success && v.success && v.value == (if i.value then "true" else "false"));
+  disagreements = m: atoms: builtins.filter (atom: !(readersAgree m atom)) atoms;
+  verdictRefused = m: atoms: builtins.filter (atom: refuses (m.verdict atom)) atoms;
+  resolveRefused = m: atoms: builtins.filter (atom: refuses (m.resolve atom).included) atoms;
+
+  fold =
+    m: atoms:
+    scope.foldContributions m (x: y: x ++ [ y.value ]) [ ] (
+      map (atom: {
+        inherit atom;
+        value = atom;
+      }) atoms
+    );
+  refusesDeep = v: !(builtins.tryEval (builtins.deepSeq v v)).success;
 in
 {
   flake.tests.withhold = {
@@ -526,8 +643,9 @@ in
         ];
     };
 
-    # ★ AND THE PREDICATE FIRES when a served answer IS contradicted: pass 1 of N1 read at
-    # `complete = true` serves `a` in, and the same final graph answers it out.
+    # ★ AND THE PREDICATE FIRES when a served answer IS contradicted, in both directions: pass 1 of
+    # N1 read at `complete = true` serves `b` out and `a` in, and the same final graph answers `b`
+    # in and `a` out.
     test-control-the-contradiction-predicate-fires-on-a-served-falsified-answer = {
       expr = contradictions (modelOf
         [
@@ -541,7 +659,10 @@ in
         [ ]
         true
       ) n1.scratch;
-      expected = [ "member:a" ];
+      expected = [
+        "member:b"
+        "member:a"
+      ];
     };
 
     # ══ THE WITHHOLDING, CELL BY CELL ══
@@ -649,6 +770,7 @@ in
       expected = "true";
     };
 
+    # The atom a pass does not derive (`b`, `z`) is withheld too, after the derived ones.
     test-the-withheld-atom-is-enumerated-as-withheld-and-not-as-true = {
       expr = map (c: { inherit (c.pass1) trueAtoms withheldAtoms; }) [
         n1
@@ -657,13 +779,17 @@ in
       expected = [
         {
           trueAtoms = [ "member:root" ];
-          withheldAtoms = [ "member:a" ];
+          withheldAtoms = [
+            "member:a"
+            "member:b"
+          ];
         }
         {
           trueAtoms = [ "member:root" ];
           withheldAtoms = [
             "member:y"
             "member:a"
+            "member:z"
           ];
         }
       ];
@@ -938,6 +1064,228 @@ in
           success = false;
           value = false;
         };
+      };
+    };
+
+    # ══ AN UNDERIVED ATOM IS WITHHELD BY `verdict` AND THE LISTS, NOT ONLY BY `resolve` ══
+    # The gating oracle on the two-pass fixture: nothing `grow` serves, through either reader, is
+    # contradicted by the next pass. `verdict "b"` answering `"false"` while the next pass derives
+    # `b` is the contradiction it catches.
+    test-qcf9o-no-growing-answer-through-either-reader-is-contradicted-by-the-next-pass = {
+      expr = contradictions gr.grow gr.last;
+      expected = [ ];
+    };
+
+    # Tests 1 and 2 as booleans: `verdict` refuses an underived atom named by a rule, and one no
+    # rule names. Their messages are pinned in `ci/tests-error.nix`.
+    test-qcf9o-verdict-refuses-an-underived-atom-while-growing = {
+      expr = {
+        named = refuses (gr.grow.verdict "b");
+        unnamed = refuses (gr.grow.verdict "never-named");
+      };
+      expected = {
+        named = true;
+        unnamed = true;
+      };
+    };
+
+    # Test 3: `verdict` and `resolve` refuse the same atoms, on a growing, a finished and a stepped
+    # record and on a growing record that asserts `x` true and `z` false. The refused lists beside
+    # `disagree` keep the cell from passing on two readers that refuse nothing.
+    test-qcf9o-verdict-and-resolve-refuse-the-same-atoms-on-every-record = {
+      expr = {
+        disagree = map (m: disagreements m gr.atoms) [
+          gr.grow
+          gr.same
+          gr.last
+        ];
+        assertedDisagree = disagreements gr.asserted [
+          "x"
+          "y"
+          "z"
+          "w"
+        ];
+        growRefused = {
+          verdict = verdictRefused gr.grow gr.atoms;
+          resolve = resolveRefused gr.grow gr.atoms;
+        };
+        assertedRefused = {
+          verdict = verdictRefused gr.asserted [
+            "x"
+            "y"
+            "z"
+            "w"
+          ];
+          resolve = resolveRefused gr.asserted [
+            "x"
+            "y"
+            "z"
+            "w"
+          ];
+        };
+      };
+      expected = {
+        disagree = [
+          [ ]
+          [ ]
+          [ ]
+        ];
+        assertedDisagree = [ ];
+        growRefused = {
+          verdict = [
+            "a"
+            "b"
+            "deep"
+            "never-named"
+          ];
+          resolve = [
+            "a"
+            "b"
+            "deep"
+            "p"
+            "q"
+            "never-named"
+          ];
+        };
+        assertedRefused = {
+          verdict = [
+            "x"
+            "y"
+            "z"
+            "w"
+          ];
+          resolve = [
+            "x"
+            "y"
+            "z"
+            "w"
+          ];
+        };
+      };
+    };
+
+    # Test 4, the control: growing, a fact still answers `"true"` and a negation cycle `"undefined"`.
+    test-control-qcf9o-growing-verdict-still-answers-a-fact-and-a-cycle = {
+      expr = {
+        root = gr.grow.verdict "root";
+        p = gr.grow.verdict "p";
+      };
+      expected = {
+        root = "true";
+        p = "undefined";
+      };
+    };
+
+    # Test 5, the control: a finished record answers every atom and keeps gen-scope's lists.
+    test-control-qcf9o-a-finished-record-is-unchanged = {
+      expr = {
+        verdicts = map gr.same.verdict gr.atoms;
+        inherit (gr.same)
+          trueAtoms
+          withheldAtoms
+          undefinedAtoms
+          falseAtoms
+          ;
+      };
+      expected = {
+        verdicts = [
+          "true"
+          "true"
+          "false"
+          "true"
+          "undefined"
+          "undefined"
+          "false"
+        ];
+        trueAtoms = [
+          "root"
+          "a"
+          "deep"
+        ];
+        withheldAtoms = [ ];
+        undefinedAtoms = [
+          "p"
+          "q"
+        ];
+        falseAtoms = [ "b" ];
+      };
+    };
+
+    # Test 6: growing, `falseAtoms` is empty and its atoms are in `withheldAtoms`, derived first and
+    # then underived, and the four lists still partition the base.
+    test-qcf9o-a-growing-record-lists-its-underived-atoms-as-withheld = {
+      expr = {
+        inherit (gr.grow) trueAtoms withheldAtoms falseAtoms;
+        partition = sort (
+          gr.grow.trueAtoms ++ gr.grow.withheldAtoms ++ gr.grow.undefinedAtoms ++ gr.grow.falseAtoms
+        );
+      };
+      expected = {
+        trueAtoms = [ "root" ];
+        withheldAtoms = [
+          "a"
+          "deep"
+          "b"
+        ];
+        falseAtoms = [ ];
+        partition = sort [
+          "root"
+          "a"
+          "b"
+          "deep"
+          "p"
+          "q"
+        ];
+      };
+    };
+
+    # Test 7: gen-scope's `foldContributions` reads `verdict`, so a contribution gated on `b`
+    # refuses while growing; gated on `root` it is served, and the closed pass includes both.
+    test-qcf9o-fold-contributions-refuses-a-growing-negative-gate = {
+      expr = {
+        gatedOnB =
+          refusesDeep
+            (fold gr.grow [
+              "b"
+              "root"
+            ]).value;
+        gatedOnRoot = (fold gr.grow [ "root" ]).value;
+        closed =
+          (fold gr.last [
+            "b"
+            "root"
+          ]).value;
+      };
+      expected = {
+        gatedOnB = true;
+        gatedOnRoot = [ "root" ];
+        closed = [
+          "b"
+          "root"
+        ];
+      };
+    };
+
+    # Test 8: a pass that drops a rule is refused (the message is pinned in `ci/tests-error.nix`),
+    # and the same program solved with `prior = null`, the restart the message names, is admitted.
+    test-qcf9o-a-dropped-rule-is-refused-and-the-restart-is-solved = {
+      expr =
+        let
+          program = [
+            (d { head = "root"; })
+            (d { head = "b"; })
+          ];
+        in
+        {
+          dropped = refuses (gr.solve gr.grow true program).trueAtoms;
+          restart = (gr.solve null true program).trueAtoms;
+        };
+      expected = {
+        dropped = true;
+        restart = [
+          "root"
+          "b"
+        ];
       };
     };
   };

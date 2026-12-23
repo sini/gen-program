@@ -190,7 +190,7 @@ There is no shape of the result record from which a consumer can take a bare boo
 The three withheld answers are **fields that throw**, never absent fields and never `null`. Every
 `if r.included` in the world reads `null` as false, which is the silent collapse the ruling ended.
 On a growing relation `verdict` refuses a withheld atom by the same name, and the atom is enumerated
-in `withheldAtoms` rather than `trueAtoms`, so no reader of the record serves it.
+in `withheldAtoms` rather than `trueAtoms` or `falseAtoms`, so no reader of the record serves it.
 
 **At `complete = false`, an asserted atom withholds too.** "Negation-free" is gen-scope's least
 model over the program's negation-free RULES, and an assertion is not a rule: with `x` asserted
@@ -215,7 +215,9 @@ verdicts as its own `interpretation`: that is this pass's assertion, answered as
 not the protocol. `prior` is the **omission guard** and nothing else:
 `p2` must contain **every** rule of `pass1.rules` — a prior pass's verdicts are not rules, so a
 delta-only program re-derives nothing earlier passes settled — or `model` refuses by name,
-catchably. A body is a set of literals, so a resubmission may reorder a body or repeat a literal.
+catchably. If a rule came from a firing that the new context no longer produces, do not resubmit it:
+solve with `prior = null`; that starts a new first pass, so answers read from the earlier records
+no longer hold. A body is a set of literals, so a resubmission may reorder a body or repeat a literal.
 `pass1.rules` is an index keyed by each rule's canonical JSON rendering (bodies sorted and
 deduplicated), so the check is a lookup per rule rather than a scan. `prior` is required: a first or single pass states `prior = null`.
 What remains the caller's is `complete = true`, set only once it knows, by its own external

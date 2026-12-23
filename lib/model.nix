@@ -134,14 +134,25 @@ let
         # visible to this pass, so it cannot license a positive serve.
         #
         # Demand-driven: forced only under `complete = false`, and only for a derived atom.
+        #
+        # AN ATOM THIS PASS DOES NOT DERIVE IS WITHHELD TOO: a later pass may derive it, so its
+        # `"false"` is no more final than a negation-supported `"true"`. `withheld` is the ONE rule;
+        # `resolve`, `verdict` and the enumerations all read it.
         negationFree =
           (scope.leastModel { } (scope.mkProgram (builtins.filter (r: r.neg == [ ]) program.rules))).derived;
 
-        withheld = atom: !complete && solved.verdict atom == "true" && !(negationFree ? ${atom});
+        withheld =
+          atom:
+          !complete
+          && solved.verdict atom != "undefined"
+          && (solved.verdict atom == "false" || !(negationFree ? ${atom}));
 
         withholding =
           atom:
-          "gen-program: the membership '${atom}' is derived at this pass, but its support rests on negation and the relation is still growing (complete = false), so a later pass may still falsify it. van Antwerpen et al. 2018 §4.3 delays such a query rather than answering it; read `flag` and handle 'P'";
+          if solved.verdict atom == "false" then
+            "gen-program: the membership '${atom}' is not derived at this pass, but the relation is still growing (complete = false), so a NEGATIVE answer is not yet sound — a later pass may derive it. van Antwerpen et al. 2018 §4.3 delays such a query rather than answering it; read `flag` and handle 'P'"
+          else
+            "gen-program: the membership '${atom}' is derived at this pass, but its support rests on negation and the relation is still growing (complete = false), so a later pass may still falsify it. van Antwerpen et al. 2018 §4.3 delays such a query rather than answering it; read `flag` and handle 'P'";
 
         # ── THE RESOLVED RELATION, WITH THE THIRD VALUE EVERY CONSUMER HANDLES ──
         # Total on every string, and every answer carries its flag. There is no shape of this record
@@ -183,15 +194,10 @@ let
               flag = if complete then "T" else "P";
               included = true;
             }
-          else if complete then
+          else
             {
               flag = "T";
               included = false;
-            }
-          else
-            {
-              flag = "P";
-              included = throw "gen-program: the membership '${atom}' is not derived at this pass, but the relation is still growing (complete = false), so a NEGATIVE answer is not yet sound — a later pass may derive it. van Antwerpen et al. 2018 §4.3 delays such a query rather than answering it; read `flag` and handle 'P'";
             };
       in
       {
@@ -213,12 +219,15 @@ let
         );
 
         # gen-scope's own enumerations, over its own extended base, in its order. Nothing is
-        # removed: a WITHHELD atom moves from `trueAtoms` to `withheldAtoms`, so the four lists
-        # still partition the base and a withheld answer cannot be read back out of `trueAtoms`.
-        # On a closed relation `withheldAtoms` is empty and `trueAtoms` is gen-scope's own.
-        inherit (solved) undefinedAtoms falseAtoms;
+        # removed: a WITHHELD atom moves from `trueAtoms` or `falseAtoms` to `withheldAtoms`, so the
+        # four lists still partition the base and a withheld answer cannot be read back out of either.
+        # `withheldAtoms` lists the derived atoms first, then the underived, each in the base's order.
+        # On a closed relation `withheldAtoms` is empty and the other three are gen-scope's own.
+        inherit (solved) undefinedAtoms;
         trueAtoms = builtins.filter (atom: !(withheld atom)) solved.trueAtoms;
-        withheldAtoms = builtins.filter withheld solved.trueAtoms;
+        falseAtoms = if complete then solved.falseAtoms else [ ];
+        withheldAtoms =
+          if complete then [ ] else builtins.filter withheld solved.trueAtoms ++ solved.falseAtoms;
 
         # THE REQUIRED FIELD. It names ADR-0020's criterion, records the criterion's outcome on this
         # program, and names what decided it. It is plain data and crosses an evaluation boundary as
@@ -227,9 +236,9 @@ let
         inherit adjudication;
 
         # gen-scope's own, cited apart. `verdict` is TOTAL on a closed relation. On a growing one it
-        # refuses a WITHHELD atom by the same name `resolve` does, and answers every other atom as
-        # gen-scope does: a consumer reading `verdict` instead of `resolve` — and carrying that
-        # forward — would otherwise route the served `P:in` around the withholding. The raw model
+        # refuses a WITHHELD atom, derived or not, by the same name `resolve` does, and answers every
+        # other atom as gen-scope does: a consumer reading `verdict` instead of `resolve` — and
+        # carrying that forward — would otherwise route the answer around the withholding. The raw model
         # stays the adjudication's input, inside this library, and is not republished.
         verdict = atom: if withheld atom then throw (withholding atom) else solved.verdict atom;
         inherit (solved) converged;
@@ -369,7 +378,7 @@ let
       if omitted != [ ] then
         throw "gen-program.model: this pass's program drops ${toString (builtins.length omitted)} rule(s) of the prior pass, headed ${
           builtins.concatStringsSep ", " (map (k: "'${prior.rules.${k}.head}'") omitted)
-        } — every pass resubmits every earlier pass's declarations, because a prior pass's verdicts are not rules and a dropped declaration re-derives nothing it settled"
+        } — a prior pass's verdicts are not rules, so a dropped rule re-derives nothing it settled. If the declaration still holds, resubmit it. If it came from a firing that this pass's context no longer produces, resubmitting it would keep a conclusion whose premise is gone: leave it out and solve with `prior = null`; that starts a new first pass, so answers read from the earlier records no longer hold"
       else
         result
     );

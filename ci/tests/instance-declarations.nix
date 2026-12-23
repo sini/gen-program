@@ -387,7 +387,8 @@ in
     };
 
     # G13 · every bridged fact rests on negation, so under a growing relation it is withheld; the
-    # same fact written by hand with no defeat literal answers.
+    # same fact written by hand with no defeat literal answers. The abnormality atom the bridge
+    # reads is not derived at this pass, so it is withheld too, after the derived fact.
     test-g13-a-bridged-fact-is-withheld-while-growing = {
       expr = {
         bridgedFlag = (bridgedStaged.resolve pf).flag;
@@ -396,7 +397,10 @@ in
       };
       expected = {
         bridgedFlag = "P";
-        withheld = [ pf ];
+        withheld = [
+          pf
+          "ab:pleat@bolt:a"
+        ];
         twin = {
           flag = "P";
           included = true;

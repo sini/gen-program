@@ -144,9 +144,10 @@ misplaced in the context map is dropped without a message (the `groundInstances`
 The record carries `trueAtoms` / `withheldAtoms` / `undefinedAtoms` / `falseAtoms`, which partition
 **gen-scope's extended base, `program.atoms ∪ dom(interpretation)`**, in its order: on a growing
 relation a derived atom whose support rests on negation, or on an assertion, moves from `trueAtoms`
-to `withheldAtoms`, and on a closed one `withheldAtoms` is empty and the other three are gen-scope's
-own. It carries `verdict` — total on a closed relation, refusing a withheld atom by name on a
-growing one — and `resolve`, `adjudication`, `complete`, `converged`, and gen-scope's `provenance`
+to `withheldAtoms`, and an atom not derived moves there from `falseAtoms`. `withheldAtoms` lists the
+derived atoms first, then the underived, each in the base's order. On a closed relation
+`withheldAtoms` is empty and the other three are gen-scope's own. It carries `verdict` — total on a
+closed relation, refusing a withheld atom, derived or not, by name on a growing one — and `resolve`, `adjudication`, `complete`, `converged`, and gen-scope's `provenance`
 and `condensationDepth` unchanged. `mkModel` takes `program` because whether a derived atom's support
 is negation-free is a fact about the rules, which `solved` does not carry.
 
@@ -157,7 +158,7 @@ resubmission that reorders a body or repeats a literal is the same rule, and is 
 the difference, so `withhold.nix` asserts the index's structure.
 
 The passes are the caller's to drive (see "What this library does NOT do"). What a stepping caller
-owes — resubmitting every earlier declaration — is enforced at the entry through `prior`. What stays
+owes — resubmitting every earlier declaration — is enforced at the entry through `prior`. To leave out a rule whose firing the new context no longer produces, solve with `prior = null`, which starts a new first pass. What stays
 the caller's is restating any assertion it wants to hold at a later pass, and `complete = true`, set
 only on its own knowledge that nothing further can arrive.
 
