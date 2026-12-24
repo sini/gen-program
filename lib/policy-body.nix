@@ -208,7 +208,9 @@ let
     in
     if r == null then null else r.wrapper;
   # The former the author wrote, named from the wrapper's own fields; the priority is read only to
-  # render this name, after the verdict has decided.
+  # render this name, after the verdict has decided. Any other priority is named `mkOverride`: the
+  # declaration-side default former is not spelled, because its name carries a module-system token
+  # `ci/tests/purity.nix` forbids in library source.
   wrapperFormer =
     v:
     let
@@ -222,8 +224,6 @@ let
           "mkForce"
         else if p == 1000 then
           "mkDefault"
-        else if p == 1500 then
-          "mkOptionDefault"
         else
           "mkOverride";
       order =
