@@ -148,6 +148,98 @@ let
     inherit code witness message;
   };
   isRefusal = v: isAttrs v && (v.refused or false) == true;
+
+  # ── THE CLOSED RECORD ──
+  # Every record this walk reads is closed: a key outside the record's row is refused, a required
+  # key it lacks is refused, and neither is ever read through a default. `closedRecord` is that one
+  # predicate, shared by every record site below: `null` when `v` passes, else a VERDICT, never a
+  # message, which each site renders in its own words (`wrapper` first, then `extra`, then
+  # `missing`). A value that is not an attrset answers `notRecord`, its type.
+  #
+  # `wrapper` is a module-system wrapper's `_type`: `mkIf` ("if"), `mkMerge` ("merge"),
+  # `mkOverride`/`mkForce`/`mkDefault` ("override"), `mkOrder`/`mkBefore`/`mkAfter` ("order"). It is
+  # tested FIRST and reads `_type` alone: a body is registration data the walk reads, never a module
+  # value a type merges, so nothing here discharges a wrapper, and read as a record it would be
+  # refused for the keys it happens to carry rather than for what it is.
+  wrapperTypes = [
+    "if"
+    "merge"
+    "override"
+    "order"
+  ];
+  closedRecord =
+    {
+      admitted,
+      required ? [ ],
+    }:
+    v:
+    if !isAttrs v then
+      {
+        wrapper = null;
+        extra = [ ];
+        missing = [ ];
+        notRecord = builtins.typeOf v;
+      }
+    else if elem (v._type or null) wrapperTypes then
+      {
+        wrapper = v._type;
+        extra = [ ];
+        missing = [ ];
+      }
+    else
+      let
+        extra = filter (f: !elem f admitted) (attrNames v);
+        missing = filter (f: !(v ? ${f})) required;
+      in
+      if extra == [ ] && missing == [ ] then
+        null
+      else
+        {
+          wrapper = null;
+          inherit extra missing;
+        };
+  # The wrapper test alone, at a site that must ask it before the record's row is known (a
+  # skeleton's row is its `ctor`'s): an OPEN record, every key admitted and none required, so the
+  # verdict is non-null only for a wrapper.
+  wrapperOf =
+    v:
+    let
+      r = closedRecord { admitted = attrNames v; } v;
+    in
+    if r == null then null else r.wrapper;
+  # The former the author wrote, named from the wrapper's own fields; the priority is read only to
+  # render this name, after the verdict has decided.
+  wrapperFormer =
+    v:
+    let
+      p = v.priority or null;
+    in
+    {
+      "if" = "mkIf";
+      merge = "mkMerge";
+      override =
+        if p == 50 then
+          "mkForce"
+        else if p == 1000 then
+          "mkDefault"
+        else if p == 1500 then
+          "mkOptionDefault"
+        else
+          "mkOverride";
+      order =
+        if p == 500 then
+          "mkBefore"
+        else if p == 1500 then
+          "mkAfter"
+        else
+          "mkOrder";
+    }
+    .${v._type};
+  wrapped =
+    at: v:
+    refuse "policy-body/wrapped" v._type
+      "${at} is a module-system `${wrapperFormer v}` wrapper (`_type = \"${v._type}\"`), not a record: a policy body is registration data the walk reads, never a module value a type merges, so nothing here discharges the wrapper and what it carries (a condition, a priority, an order, a merge) would be lost. Write a condition as the skeleton's `when` term, write merged clauses as separate clauses, and drop a priority or order wrapper, which has no merge to steer here";
+
   isCoreRefusal = v: isAttrs v && attrNames v == [ "left" ];
   fromCore =
     r:
@@ -285,6 +377,8 @@ let
     if !isAttrs s then
       refuse "policy-body/skeleton-malformed" s
         "a skeleton is an attrset carrying `ctor`, optionally `when`, and its constructor row's fields — this value is not an attrset; ${doorPointer}"
+    else if wrapperOf s != null then
+      wrapped "this skeleton" s
     else if !(s ? ctor) then
       refuse "policy-body/skeleton-malformed" s
         "a skeleton carries a `ctor` slot and this one does not; ${doorPointer}"
@@ -310,9 +404,12 @@ let
             "__mint"
           ]
           ++ row.fields;
-          fields = attrNames s;
-          extra = filter (f: !elem f allowed) fields;
-          missing = filter (f: !elem f fields) row.fields;
+          shape = closedRecord {
+            admitted = allowed;
+            required = row.fields;
+          } s;
+          extra = if shape == null then [ ] else shape.extra;
+          missing = if shape == null then [ ] else shape.missing;
           # R3's spine is the one slot where does-not-force is itself the violation (Q3), so it
           # alone is caught.
           spine = tryEval (seq s.payload true);
@@ -399,8 +496,12 @@ let
         "when"
         "__mint"
       ];
-      extra = filter (f: !elem f allowed) (attrNames c);
-      missing = filter (f: !(c ? ${f})) required;
+      shape = closedRecord {
+        inherit required;
+        admitted = allowed;
+      } c;
+      extra = if shape == null then [ ] else shape.extra;
+      missing = if shape == null then [ ] else shape.missing;
       clause = {
         condition = c.when or term.always;
         inherit (c) body;
@@ -441,18 +542,20 @@ let
     else if !isAttrs c then
       refuse "policy-body/skeleton-malformed" c
         "a clause is an emission skeleton, `{ over, emit }`, or a door clause; ${doorPointer}"
+    else if wrapperOf c != null then
+      wrapped "this clause" c
     else if isRefusal c then
       c
     else if c ? over then
       let
-        extra = filter (
-          f:
-          !elem f [
+        shape = closedRecord {
+          admitted = [
             "over"
             "emit"
             "__mint"
-          ]
-        ) (attrNames c);
+          ];
+        } c;
+        extra = if shape == null then [ ] else shape.extra;
         emitIsList = addErrorContext "while gen-program's walk forced a `forEach` clause's `emit` slot to weak head normal form" (
           isList c.emit
         );
@@ -561,19 +664,21 @@ let
         "a bare lambda is not a policy body — its constructors cannot be read without firing (V1); ${doorPointer}"
     else if !isAttrs v then
       refuse "policy-body/skeleton-malformed" v "a policy body is a record; ${doorPointer}"
+    else if wrapperOf v != null then
+      wrapped "this policy body" v
     else if isRefusal v then
       v
     else if v ? clauses then
       let
-        extra = filter (
-          f:
-          !elem f [
+        shape = closedRecord {
+          admitted = [
             "name"
             "clauses"
             "declared"
             "refused"
-          ]
-        ) (attrNames v);
+          ];
+        } v;
+        extra = if shape == null then [ ] else shape.extra;
       in
       # The out-of-row principle at record level: a declared-codomain field beside normal-form
       # clauses is the migration half-step whose stale declaration the derivation would silently

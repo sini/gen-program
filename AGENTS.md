@@ -225,7 +225,10 @@ never recovered by firing.
   call time: constructor in the closed enum, field presence exactly per the constructor row, payload
   keys forced at construction, suppress target literal. An out-of-row field is refused, never
   ignored. `over` has no guard field: its condition is `has` over its safety reads (`readCtx`,
-  `default`), so a `has` test inside it stays a test.
+  `default`), so a `has` test inside it stays a test. A module-system wrapper (`mkIf`, `mkMerge`,
+  `mkOverride`/`mkForce`/`mkDefault`, `mkOrder`/`mkBefore`/`mkAfter`) where a skeleton, a clause or
+  a body is read is refused `policy-body/wrapped`, its witness the `_type` and its message naming
+  the former: a body is data the walk reads, never a value a module type merges.
 - A **door clause** `{ when?, body = ref r, emits, binds, suppresses }` is the third clause form:
   `r` is a door-registration identifier (gen-algebra's `refId`), and the contract is declared at
   registration — `binds`/`suppresses` are a name list or `null`, the over-approximation. A
