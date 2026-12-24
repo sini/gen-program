@@ -306,6 +306,12 @@ is not the normal form `policy-body/skeleton-malformed`. A module-system wrapper
 `mkForce`, `mkMerge`, …) where a skeleton, a clause or a body is read is refused
 `policy-body/wrapped`, naming the wrapper: a body is data, and nothing in it merges.
 
+A refusal's `message` is a string on every code. A refusal the term algebra returns keeps its code
+as `policy-body/<code>` and its witness as the algebra wrote it; where that witness carries no
+string message, the record states one. A literal whose value throws when read
+(`lit (throw …)`) is refused `policy-body/lit-payload-throws`, naming the literal path: Nix keeps
+only that the value failed, not why, so the value itself must be corrected.
+
 A declaration can also write its body as a condition term: `declaration { when = all [ (has "a") (not (has "b")) ]; } relata head` is `pos = [ "a" ]; neg = [ "b" ];`, solved by the same
 well-founded engine.
 
@@ -443,6 +449,7 @@ Corollary 5.7's restriction working: the budget prices the contested corner, not
 ```bash
 nix develop ./ci --command ci                # the suites, guarded
 nix develop ./ci --command ci --tests-error  # cells whose subject is an error MESSAGE, guarded
+nix develop ./ci --command ci --tests-process  # the success-path cost pin, per evaluator family
 nix-unit --flake ./ci#tests                  # the suites, unguarded
 nix-unit --flake ./ci#testsError             # the error cells, unguarded
 # `ci` refuses when anything under a declared read root is unknown to git (any extension or

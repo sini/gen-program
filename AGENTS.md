@@ -216,7 +216,16 @@ never recovered by firing.
   throws. `declared` is the framework's declared coordinate set, **required**: `null` is written for
   the open world. Every clause passes gen-algebra's `checkClause` under it — a body reads a
   coordinate only where a positive atom of its condition covers it — and a core refusal keeps its
-  name as `policy-body/<code>`.
+  name as `policy-body/<code>`. `fromCore` is the one conversion of a core refusal, reached from
+  four sites (the skeleton check, the door-clause check, the `forEach` `over` check and
+  `groundInstances`' term resolution). The record's `message` is a string on every code: the core
+  witness's `message` is read only where it is a string, because gen-algebra's witness is open and
+  `lit-payload-throws` carries a PRESENT `message = null` (`or` defaults only a missing attribute).
+  That code gets its own sentence naming the literal path, without `doorPointer` (the remedy is
+  correcting the value). The witness is carried as the core wrote it, never rewritten; a reader of
+  `r.witness.<field>` is reading an open gen-algebra witness and must be total over a non-string.
+  Cells: `ci/tests/terms-only.nix` (`test-lit-payload-throws-*`, one row per site, and the `or`
+  mutant arm), `ci/tests-error.nix` (`test-lit-payload-throws-message-renders-catchably`).
 - **`emit`** / **`forEach`** — the two structural formers (a single emission skeleton; an
   iteration `{ over, emit }` whose items join the scope as `item`). `over` resolves to a keyed
   attrset, whose names (with `over`'s source) identify the items, or to a list, whose positions are
@@ -425,6 +434,7 @@ name — the cheapest discharge available, and also asserted with a control.
 cd ci && nix flake lock          # after changing an input
 nix develop ./ci --command ci                # the suites, guarded
 nix develop ./ci --command ci --tests-error  # cells whose subject is an error MESSAGE, guarded
+nix develop ./ci --command ci --tests-process  # the process plane: the success-path cost pin
 nix-unit --flake ./ci#tests                  # the suites, unguarded
 nix-unit --flake ./ci#testsError             # the error cells, unguarded
 cd ci && nix fmt -- --ci         # format (run from the MAIN checkout, never a linked worktree)
@@ -437,6 +447,12 @@ cell is silently absent and the run stays green.
 
 Count ❌ **and** ☢️ in the output; a run with zero of the first and some of the second has not
 passed.
+
+`ci --tests-process` runs `ci/tests-process.nix` (cells in `ci/tests-process-cells.nix`), one
+evaluator process per cell, under the column's `nix-instantiate`. Its one cell holds a policy
+body's success path exactly: the growth from 1 to 32 admitted clauses in thunks, function calls,
+primop calls and allocated bytes (values, environments, sets, lists), per evaluator family. A move
+in either direction is re-anchored in the same change, only after reading why.
 
 A value cell sits under a suite, `flake.tests.<suite>.<cell>`: the batch gate behind `checks.default`
 maps over suites, so a cell placed directly under `flake.tests` passes `nix-unit` and then crashes

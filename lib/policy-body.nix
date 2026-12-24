@@ -44,7 +44,10 @@
 # target, a `forEach` `emit`), it carries a context frame naming the slot. At a clause element,
 # `when`, a payload value and an `edge`/`realize` target, it propagates as the walk meets it,
 # without one. The one exception is the payload spine, where does-not-force is R3's refusal
-# (spec §2.4, umq1w amendment).
+# (spec §2.4, umq1w amendment). A throw INSIDE a `t.lit` literal is not this walk's to propagate:
+# gen-algebra's inertness check forces the literal under `tryEval` before the walk meets it, so it
+# arrives as the core refusal `lit-payload-throws`, its thrown text already lost, and `fromCore`
+# names the literal path instead.
 #
 # ── THE NAMES ARE THE RULED MECHANISM COLUMN'S ──
 # The five constructors take substrate names from the owner-approved two-column
@@ -195,10 +198,29 @@ let
     refuse "policy-body/wrapped" v._type
       "${at} is a module-system `${wrapperFormer v}` wrapper (`_type = \"${v._type}\"`), not a record: a policy body is registration data the walk reads, never a module value a type merges, so nothing here discharges the wrapper and what it carries (a condition, a priority, an order, a merge) would be lost. Write a condition as the skeleton's `when` term, write merged clauses as separate clauses, and drop a priority or order wrapper, which has no merge to steer here";
   isCoreRefusal = v: isAttrs v && attrNames v == [ "left" ];
+  # A core refusal becomes this library's record here, and only here. The record's `message` is a
+  # string on every code, because the witness's need not be: gen-algebra's refusal contract leaves
+  # the witness open, `or` defaults a MISSING attribute only, and `lit-payload-throws` carries a
+  # PRESENT `message = null` (under `tryEval` Nix keeps only that the value failed, not why). So the
+  # witness's `message` is read only where it is a string, and the witness itself is carried as the
+  # core wrote it. `lit-payload-throws` gets a sentence of its own: its remedy is correcting the
+  # value, not the door, so it ends without `doorPointer`. Every other code keeps the core's string,
+  # or the generic sentence.
   fromCore =
     r:
-    refuse "policy-body/${r.left.code}" r.left.witness (
-      r.left.witness.message or "the term algebra refused this clause (${r.left.code}); ${doorPointer}"
+    let
+      w = r.left.witness;
+      m = if isAttrs w then w.message or null else null;
+    in
+    refuse "policy-body/${r.left.code}" w (
+      if isString m then
+        m
+      else if r.left.code == "lit-payload-throws" then
+        "a value in this clause's term fails when it is read (at its literal path ${
+          builtins.toJSON (w.path or [ ])
+        }); Nix keeps only that it failed, not its message, so the value itself must be corrected"
+      else
+        "the term algebra refused this clause (${r.left.code}); ${doorPointer}"
     );
 
   # ── THE INSTANCE ──

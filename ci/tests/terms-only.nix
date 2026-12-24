@@ -70,6 +70,35 @@ let
     ];
   };
   tuckBody = bodyOf D [ tuck ];
+  # A literal whose value throws, at each site a core refusal reaches the record, and the literal
+  # path each one names (rendered by `builtins.toJSON`, so a list index is the string gen-algebra
+  # records).
+  broken = throw "lit-throws: the literal's source is broken";
+  litThrowBodies = [
+    (bodyOf D [ (tuck // { payload.description = t.lit broken; }) ])
+    (bodyOf D [ (tuck // { payload.description = t.lit { a = broken; }; }) ])
+    (bodyOf D [ (tuck // { payload.description = t.lit { type = broken; }; }) ])
+    (bodyOf
+      [ "environments" ]
+      [
+        {
+          over = t.lit [ broken ];
+          emit = [ ];
+        }
+      ]
+    )
+    (bodyOf [ "host" ] [ (doorClause // { when = t.lit broken; }) ])
+  ];
+  litThrowPaths = [
+    "[]"
+    ''["a"]''
+    ''["type"]''
+    ''["0"]''
+    "[]"
+  ];
+  litThrowsMessage =
+    p:
+    "a value in this clause's term fails when it is read (at its literal path ${p}); Nix keeps only that it failed, not its message, so the value itself must be corrected";
   fire =
     b: ctx: srcs:
     gp.groundInstances { sources = srcs; } ctx b;
@@ -232,6 +261,54 @@ in
     test-safe-read-admitted = {
       expr = code tuckBody;
       expected = "admitted";
+    };
+    # A literal whose value throws is refused by gen-algebra's inertness check with a witness whose
+    # `message` is a PRESENT null (`tryEval` keeps only that it failed). The record's `message` is
+    # still a string, naming the literal path, at every site that converts a core refusal: a
+    # skeleton's payload (the whole literal, a key, and the derivation test's `type` read), a
+    # `forEach` `over`, and a door clause's `when`.
+    test-lit-payload-throws-message-names-the-literal-path = {
+      expr = map (r: [
+        (code r)
+        r.message
+      ]) litThrowBodies;
+      expected = map (p: [
+        "policy-body/lit-payload-throws"
+        (litThrowsMessage p)
+      ]) litThrowPaths;
+    };
+    # The record carries the core's witness as the core wrote it: its `message` stays null, so the
+    # string above is the record's own and the witness asserts nothing its producer did not.
+    test-lit-payload-throws-carries-the-core-witness = {
+      expr = map (r: r.witness.message) litThrowBodies;
+      expected = map (_: null) litThrowPaths;
+    };
+    # THE MUTANT ARM, same assertion: the conversion as it stood, `witness.message or <generic>`,
+    # applied to the core's own refusal of the same literal, yields null, which the string assertion
+    # above rejects. A default on a missing attribute does not default a present null.
+    test-control-the-or-default-conversion-yields-null = {
+      expr =
+        let
+          core =
+            T.checkClause
+              {
+                vocabulary = T.knownFormers;
+                declared = [ "thimble" ];
+              }
+              {
+                condition = t.has "thimble";
+                body = t.lit (throw "lit-throws: the literal's source is broken");
+              };
+          orDefault = r: r.left.witness.message or "the term algebra refused this clause (${r.left.code})";
+        in
+        [
+          core.left.code
+          (builtins.isString (orDefault core))
+        ];
+      expected = [
+        "lit-payload-throws"
+        false
+      ];
     };
     test-undeclared-did-you-mean = {
       expr =

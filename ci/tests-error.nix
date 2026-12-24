@@ -1118,5 +1118,35 @@ in
         }).refused;
       expectedError.msg = exactly "umq1w emit: the emitted skeletons' source is broken";
     };
+
+    # A consumer that renders a refusal record's `message` into its own throw, as "every refusal
+    # names the remedy" invites, on a literal whose value throws. The record's message is a string,
+    # so the throw is CATCHABLE: `tryEval` catches it and the cell rethrows under a prefix of its
+    # own. An uncatchable abort (interpolating a null message is one) dies with its own text, which
+    # the anchored pattern rejects on every evaluator; `type` additionally pins the class where
+    # nix-unit reads it (the evaluator-neutral runner does not print the class).
+    test-lit-payload-throws-message-renders-catchably = {
+      expr =
+        let
+          r = genProgram.body {
+            name = "cell";
+            declared = [ "thimble" ];
+            clauses = [
+              {
+                ctor = "member";
+                kind = "tuck";
+                when = T.term.has "thimble";
+                payload.description = T.term.lit (throw "lit-throws: the literal's source is broken");
+              }
+            ];
+          };
+          rendered = builtins.tryEval (throw "refused: ${r.message}");
+        in
+        if rendered.success then "unreachable" else throw "caught, then rethrown: refused: ${r.message}";
+      expectedError = {
+        type = "ThrownError";
+        msg = exactly "caught, then rethrown: refused: a value in this clause's term fails when it is read (at its literal path []); Nix keeps only that it failed, not its message, so the value itself must be corrected";
+      };
+    };
   };
 }
