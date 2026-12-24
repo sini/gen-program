@@ -760,8 +760,11 @@ let
 
       # R9: a fired declaration's identity is the rule identity plus its firing atoms, the derived
       # reads of the condition and the body, each by source.
+      # oha3p t1′ (scratch prototype): `rank` is the clause's rank among the body's clauses whose skeleton
+      # digest is equal to its own, computed from mint strings only. A clause with no identical sibling
+      # has rank 0, so the firing id SET is invariant under any permutation of the clauses.
       firingMint =
-        env: rule: c:
+        env: rule: rank: c:
         let
           ids = readIds env (prelude.unique (readCtxHeads c.condition ++ readCtxHeads c.body));
         in
@@ -769,10 +772,10 @@ let
           { unmintable = "a read of this firing has no source identity, or the rule has none"; }
         else
           {
-            minted = hashIdentity "rule-firing" [ "rule" "sources" ] (
+            minted = hashIdentity "rule-firing" [ "rule" "sources" "rank" ] (
               l:
               {
-                inherit rule;
+                inherit rule rank;
                 sources = ids;
               }
               .${l}
@@ -803,7 +806,7 @@ let
           );
 
       fireSkeleton =
-        env: s:
+        env: rank: s:
         let
           cond = res env (s.when or term.always);
           fired =
@@ -845,7 +848,7 @@ let
             (
               fired
               // {
-                __mint = firingMint env (digest s) {
+                __mint = firingMint env (digest s) rank {
                   condition = s.when or term.always;
                   body = bodyTermOf s;
                 };
@@ -886,7 +889,7 @@ let
           [ o ];
 
       fireClause =
-        env: scope: c:
+        env: scope: rank: c:
         if c ? over then
           let
             ok = res env (overCondition c.over);
@@ -909,7 +912,7 @@ let
                     env.sources // (if src == null then { } else { item = src; })
                   ) scope;
                 in
-                map (fireSkeleton env') c.emit
+                map (fireSkeleton env' 0) c.emit
               ) (attrNames items)
             )
           else if !isList items then
@@ -932,14 +935,45 @@ let
                       env.sources // (if src == null then { } else { item = src; })
                     ) scope;
                   in
-                  map (fireSkeleton env') c.emit
+                  map (fireSkeleton env' 0) c.emit
                 ) (length items)
               )
             )
         else if c ? ctor then
-          fireSkeleton env c
+          fireSkeleton env rank c
         else
           fireDoor env scope c;
+      # t1′: each skeleton clause's rank among the clauses sharing its digest, by one `groupBy` over the
+      # body (groupBy keeps each group in body order). Door and forEach clauses carry rank 0.
+      clauseRanks =
+        cs:
+        let
+          n = length cs;
+          keyed = genList (
+            i:
+            let
+              c = builtins.elemAt cs i;
+              d = if isAttrs c && c ? ctor then digest c else null;
+            in
+            {
+              inherit i;
+              k = if d == null then "" else d;
+            }
+          ) n;
+          groups = builtins.groupBy (e: e.k) keyed;
+          ranked = builtins.listToAttrs (
+            concatLists (
+              map (
+                g:
+                genList (r: {
+                  name = toString (builtins.elemAt g r).i;
+                  value = r;
+                }) (length g)
+              ) (attrValues groups)
+            )
+          );
+        in
+        genList (i: ranked.${toString i}) n;
     in
     builtins.seq a (
       if isRefusal b then
@@ -965,7 +999,15 @@ let
         refuse "policy-body/option-malformed" [ "door" ]
           "`groundInstances`' option `door` is a function (the framework's door) or null, and this one is a ${builtins.typeOf door}"
       else
-        collect (map (fireClause (envOf a.context b.declared (args.sources or { }) { }) { }) b.clauses)
+        let
+          env0 = envOf a.context b.declared (args.sources or { }) { };
+          ranks = clauseRanks b.clauses;
+        in
+        collect (
+          genList (i: fireClause env0 { } (builtins.elemAt ranks i) (builtins.elemAt b.clauses i)) (
+            length b.clauses
+          )
+        )
     );
 in
 {
