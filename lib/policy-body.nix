@@ -39,9 +39,12 @@
 # returns is carried under the code `policy-body/<core code>` with the core's witness, so
 # `unsafe-read`, `undeclared-name` and `term-function` keep their names. The owned margin —
 # convertible by no walk, and always LOUD — is divergence, the non-throw/assert evaluation errors,
-# and a throw raised while forcing a slot. Such a throw propagates with its own message under a
-# context frame naming the slot. The one exception is the payload spine, where does-not-force is
-# R3's refusal (spec §2.4, umq1w amendment).
+# and a throw raised while forcing a slot. Such a throw propagates with its own message. At the
+# five slots the walk forces to ask a shape question (`clauses`, `ctor`, `kind`, a `suppress`
+# target, a `forEach` `emit`), it carries a context frame naming the slot. At a clause element,
+# `when`, a payload value and an `edge`/`realize` target, it propagates as the walk meets it,
+# without one. The one exception is the payload spine, where does-not-force is R3's refusal
+# (spec §2.4, umq1w amendment).
 #
 # ── THE NAMES ARE THE RULED MECHANISM COLUMN'S ──
 # The five constructors take substrate names from the owner-approved two-column

@@ -13,8 +13,9 @@
 #   - a THROW at the slot leaves the walk as a throw, never as a tagged value. `tryEval` still
 #     catches it as a throw, so the boolean is `success = false`. WHICH message propagated is a
 #     claim about the text, held in `ci/tests-error.nix` (`test-forcing-throw-…`).
-# And one laziness cell: `declared` is tested before `clauses` is forced, so an invalid `declared`
-# refuses without touching a throwing clause list.
+# And four laziness cells: `declared` is tested before `clauses` is forced, so an invalid `declared`
+# refuses without touching a throwing clause list; and at `kind`, a `suppress` target and a
+# `forEach` emit the out-of-row test runs first, so an extra field refuses without forcing the slot.
 {
   genProgram,
   T,
@@ -26,6 +27,13 @@ let
   code = r: if builtins.isAttrs r && (r.refused or false) then r.code else "admitted";
   refusalOf = r: {
     inherit (r) refused code witness;
+  };
+  refusalOf' = r: {
+    inherit (r) code witness;
+  };
+  outOfRow = {
+    code = "policy-body/skeleton-malformed";
+    witness = [ "extra1" ];
   };
   bodyOf =
     declared: clauses:
@@ -84,6 +92,40 @@ in
         code = "policy-body/skeleton-malformed";
         witness = "declared";
       };
+    };
+
+    # ── laziness at the sibling slots: the out-of-row test precedes each slot's own test, so a
+    # skeleton or iteration carrying an extra field refuses by it without forcing a throwing slot ──
+    test-an-out-of-row-field-refuses-before-a-throwing-member-kind-is-forced = {
+      expr = refusalOf' (
+        gp.emit {
+          ctor = "member";
+          kind = thrown;
+          payload = { };
+          extra1 = 1;
+        }
+      );
+      expected = outOfRow;
+    };
+    test-an-out-of-row-field-refuses-before-a-throwing-suppress-target-is-forced = {
+      expr = refusalOf' (
+        gp.emit {
+          ctor = "suppress";
+          target = thrown;
+          extra1 = 1;
+        }
+      );
+      expected = outOfRow;
+    };
+    test-an-out-of-row-field-refuses-before-a-throwing-foreach-emit-is-forced = {
+      expr = refusalOf' (
+        gp.forEach {
+          over = t.lit [ ];
+          emit = thrown;
+          extra1 = 1;
+        }
+      );
+      expected = outOfRow;
     };
 
     # ── `ctor` (walkSkeleton) ──
