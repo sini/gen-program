@@ -1054,5 +1054,69 @@ in
         )).condensationDepth;
       expectedError.msg = exactly "gen-program.mkModel: the `solved` operand (a gen-scope solved record): field 'falseAtoms' must be a list of strings, not a list holding a int";
     };
+
+    # ── A THROW RAISED WHILE FORCING A SLOT PROPAGATES WITH ITS OWN MESSAGE (algebra spec §2.4,
+    # umq1w amendment). `ci/tests/forcing-throws.nix` pins THAT the walk throws at each of the five
+    # slots and that the wrong shape still refuses; WHICH message propagated is pinned here, to the
+    # byte. Caught by `tryEval`, the author's text was lost and the refusal blamed a skeleton that
+    # had no fault. nix-unit compares the error's message without its trace frames, so the slot's
+    # context frame does not enter the anchored text.
+    test-forcing-throw-clauses-through-body-propagates-the-authors-message = {
+      expr =
+        (genProgram.body {
+          name = "umq1w";
+          declared = null;
+          clauses = builtins.concatMap (e: e.clauses) (
+            builtins.attrValues {
+              a.clauses = [ ];
+              b = throw "umq1w registry entry b: the aspect web is broken, its port is missing";
+            }
+          );
+        }).refused;
+      expectedError.msg = exactly "umq1w registry entry b: the aspect web is broken, its port is missing";
+    };
+    test-forcing-throw-clauses-through-admit-propagates-the-authors-message = {
+      expr =
+        (genProgram.admit {
+          name = "umq1w";
+          declared = null;
+          clauses = throw "umq1w admit: the clause list's source is broken";
+        }).refused;
+      expectedError.msg = exactly "umq1w admit: the clause list's source is broken";
+    };
+    test-forcing-throw-ctor-propagates-the-authors-message = {
+      expr =
+        (genProgram.emit {
+          ctor = throw "umq1w ctor: the constructor's source is broken";
+          kind = "k";
+          payload = { };
+        }).refused;
+      expectedError.msg = exactly "umq1w ctor: the constructor's source is broken";
+    };
+    test-forcing-throw-suppress-target-propagates-the-authors-message = {
+      expr =
+        (genProgram.emit {
+          ctor = "suppress";
+          target = throw "umq1w target: the excluded policy's source is broken";
+        }).refused;
+      expectedError.msg = exactly "umq1w target: the excluded policy's source is broken";
+    };
+    test-forcing-throw-member-kind-propagates-the-authors-message = {
+      expr =
+        (genProgram.emit {
+          ctor = "member";
+          kind = throw "umq1w kind: the kind's source is broken";
+          payload = { };
+        }).refused;
+      expectedError.msg = exactly "umq1w kind: the kind's source is broken";
+    };
+    test-forcing-throw-foreach-emit-propagates-the-authors-message = {
+      expr =
+        (genProgram.forEach {
+          over = T.term.lit [ ];
+          emit = throw "umq1w emit: the emitted skeletons' source is broken";
+        }).refused;
+      expectedError.msg = exactly "umq1w emit: the emitted skeletons' source is broken";
+    };
   };
 }

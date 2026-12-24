@@ -38,8 +38,10 @@
 # crossing's refusal discipline, with the blamed party the policy AUTHOR. A refusal the term algebra
 # returns is carried under the code `policy-body/<core code>` with the core's witness, so
 # `unsafe-read`, `undeclared-name` and `term-function` keep their names. The owned margin —
-# convertible by no walk, and always LOUD — is divergence PLUS the non-throw/assert evaluation
-# errors `tryEval` cannot contain (spec §2.4, P-1 re-scope).
+# convertible by no walk, and always LOUD — is divergence, the non-throw/assert evaluation errors,
+# and a throw raised while forcing a slot. Such a throw propagates with its own message under a
+# context frame naming the slot. The one exception is the payload spine, where does-not-force is
+# R3's refusal (spec §2.4, umq1w amendment).
 #
 # ── THE NAMES ARE THE RULED MECHANISM COLUMN'S ──
 # The five constructors take substrate names from the owner-approved two-column
@@ -73,6 +75,7 @@ let
     seq
     sort
     tryEval
+    addErrorContext
     ;
   inherit (T)
     term
@@ -284,16 +287,19 @@ let
         "a skeleton carries a `ctor` slot and this one does not; ${doorPointer}"
     else
       let
-        forcedCtor = tryEval (seq s.ctor s.ctor);
+        # Forced to weak head normal form under a frame, never caught: a throw raised while
+        # forcing the slot is the author's own error and propagates with its message; only a
+        # value of the wrong shape is this grammar's refusal (spec §2.4, umq1w amendment).
+        forcedCtor = addErrorContext "while gen-program's walk forced a skeleton's `ctor` slot to weak head normal form" s.ctor;
       in
       # V1: constructor in a field value. The slot must force to a member of the closed enum at
       # construction — a function, a non-member string, or anything context-shaped refuses.
-      if !forcedCtor.success || !isString forcedCtor.value || !elem forcedCtor.value ctorNames then
+      if !isString forcedCtor || !elem forcedCtor ctorNames then
         refuse "policy-body/constructor-not-manifest" s.ctor
           "the `ctor` slot must force to a member of the closed enum ${toString ctorNames} at construction — it is registration data and the firing context is unreachable from it by construction (V1); a computed or context-dependent constructor cannot be admitted, and ${doorPointer}"
       else
         let
-          ctor = forcedCtor.value;
+          ctor = forcedCtor;
           row = rows.${ctor};
           allowed = [
             "ctor"
@@ -304,8 +310,15 @@ let
           fields = attrNames s;
           extra = filter (f: !elem f allowed) fields;
           missing = filter (f: !elem f fields) row.fields;
+          # R3's spine is the one slot where does-not-force is itself the violation (Q3), so it
+          # alone is caught.
           spine = tryEval (seq s.payload true);
-          target = tryEval (seq s.target s.target);
+          targetIsString = addErrorContext "while gen-program's walk forced a `suppress` skeleton's `target` slot to weak head normal form" (
+            isString s.target
+          );
+          kindIsString = addErrorContext "while gen-program's walk forced a `member` skeleton's `kind` slot to weak head normal form" (
+            isString s.kind
+          );
           fnSlot = filter (k: (s ? ${k}) && isFunction s.${k}) [
             "when"
             "target"
@@ -332,12 +345,12 @@ let
         else if missing != [ ] then
           refuse "policy-body/skeleton-malformed" missing
             "the `${ctor}` row requires the fields ${toString row.fields} and this skeleton is missing ${toString missing} — absence is a decision, and here it is a malformation; ${doorPointer}"
-        else if ctor == "member" && !(tryEval (seq s.kind (isString s.kind))).value or false then
+        else if ctor == "member" && !kindIsString then
           refuse "policy-body/skeleton-malformed" "kind"
             "the `kind` slot must force to a string at construction; ${doorPointer}"
         # V4: dynamic exclude target. The ruled dial D3: suppress targets are ★ LITERAL — a term or
         # a closure here is the computed exclusion target V4 names.
-        else if ctor == "suppress" && !(target.success && isString target.value) then
+        else if ctor == "suppress" && !targetIsString then
           refuse "policy-body/exclude-target-unfixed" s.target
             "the `suppress` target must force to a literal policy reference at construction (V4, the ruled D3 dial) — a computed or context-dependent exclusion target cannot be admitted, and ${doorPointer}"
         # V3: computed payload keys. The spine either forces to a finite definite name set at
@@ -437,7 +450,9 @@ let
             "__mint"
           ]
         ) (attrNames c);
-        emitList = tryEval (seq c.emit (isList c.emit));
+        emitIsList = addErrorContext "while gen-program's walk forced a `forEach` clause's `emit` slot to weak head normal form" (
+          isList c.emit
+        );
         checked = checkClause (instanceOf declared) {
           condition = overCondition c.over;
           body = c.over;
@@ -447,7 +462,7 @@ let
       if extra != [ ] then
         refuse "policy-body/skeleton-malformed" extra
           "`forEach` carries exactly `over` and `emit`, and this one also carries ${toString extra} — a per-item guard is the skeleton-level `when` (the item joins the scope); an out-of-row field is refused, never ignored"
-      else if !(c ? emit) || !emitList.success || !emitList.value then
+      else if !(c ? emit) || !emitIsList then
         refuse "policy-body/skeleton-malformed" c
           "`forEach` needs `emit`, a list of emission skeletons, each of which fires once per item of `over`"
       else if isFunction c.over then
@@ -493,13 +508,18 @@ let
     checked:
     let
       inherit (checked) name clauses declared;
-      lst = tryEval (seq clauses (isList clauses));
+      # Forced to weak head normal form under a frame, never caught: a throw from what the clause
+      # list depends on propagates with its own message, and only a non-list is malformed. A lazy
+      # binding read after `declared`'s test, so an invalid `declared` refuses without forcing it.
+      isListWhnf = addErrorContext "while gen-program's body forced `clauses` to weak head normal form" (
+        isList clauses
+      );
     in
     builtins.seq checked (
       if !isDeclaredSet declared then
         refuse "policy-body/skeleton-malformed" "declared"
           "`declared` is the framework's declared coordinate set: a list of names, or `null` for the open world"
-      else if !lst.success || !lst.value then
+      else if !isListWhnf then
         refuse "policy-body/skeleton-malformed" name
           "a body is `{ name; clauses = [ ... ]; declared; }` and `clauses` must force to a list at construction"
       else
