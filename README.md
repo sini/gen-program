@@ -302,7 +302,9 @@ gen-rules door validates a closure's output against the same row table at **ever
 breach is named by field and delta. `admit` is the registration door: hand-rolled records fail the
 same walk the formers run, and a bare lambda is refused with the signpost to the gen-rules door.
 `admit` and `deriveCodomain` refuse any record that
-is not the normal form `policy-body/skeleton-malformed`.
+is not the normal form `policy-body/skeleton-malformed`. A module-system wrapper (`mkIf`,
+`mkForce`, `mkMerge`, …) where a skeleton, a clause or a body is read is refused
+`policy-body/wrapped`, naming the wrapper: a body is data, and nothing in it merges.
 
 A declaration can also write its body as a condition term: `declaration { when = all [ (has "a") (not (has "b")) ]; } relata head` is `pos = [ "a" ]; neg = [ "b" ];`, solved by the same
 well-founded engine.

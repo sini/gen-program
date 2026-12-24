@@ -148,6 +148,52 @@ let
     inherit code witness message;
   };
   isRefusal = v: isAttrs v && (v.refused or false) == true;
+
+  # ── MODULE-SYSTEM WRAPPERS ──
+  # A body is registration data the walk reads, never a module value a type merges, so nothing here
+  # discharges `mkIf` ("if"), `mkMerge` ("merge"), `mkOverride`/`mkForce`/`mkDefault` ("override")
+  # or `mkOrder`/`mkBefore`/`mkAfter` ("order"). Read as a record, a wrapper would be refused for the
+  # keys it happens to carry rather than for what it is, so each record position asks this FIRST,
+  # before its constructor or discriminator test. The set is gen-aspects' (`isWrappedElem`), and the
+  # test reads `_type` alone.
+  wrapperTypes = [
+    "if"
+    "merge"
+    "override"
+    "order"
+  ];
+  isWrapper = v: isAttrs v && elem (v._type or null) wrapperTypes;
+  # The former the author wrote, named from the wrapper's own fields; the priority is read only to
+  # render this name, after `isWrapper` has decided. Any other priority is named `mkOverride` or
+  # `mkOrder`.
+  wrapperFormer =
+    v:
+    let
+      p = v.priority or null;
+    in
+    {
+      "if" = "mkIf";
+      merge = "mkMerge";
+      override =
+        if p == 50 then
+          "mkForce"
+        else if p == 1000 then
+          "mkDefault"
+        else
+          "mkOverride";
+      order =
+        if p == 500 then
+          "mkBefore"
+        else if p == 1500 then
+          "mkAfter"
+        else
+          "mkOrder";
+    }
+    .${v._type};
+  wrapped =
+    at: v:
+    refuse "policy-body/wrapped" v._type
+      "${at} is a module-system `${wrapperFormer v}` wrapper (`_type = \"${v._type}\"`), not a record: a policy body is registration data the walk reads, never a module value a type merges, so nothing here discharges the wrapper and what it carries (a condition, a priority, an order, a merge) would be lost. Write a condition as the skeleton's `when` term, write merged clauses as separate clauses, and drop a priority or order wrapper, which has no merge to steer here";
   isCoreRefusal = v: isAttrs v && attrNames v == [ "left" ];
   fromCore =
     r:
@@ -285,6 +331,8 @@ let
     if !isAttrs s then
       refuse "policy-body/skeleton-malformed" s
         "a skeleton is an attrset carrying `ctor`, optionally `when`, and its constructor row's fields — this value is not an attrset; ${doorPointer}"
+    else if isWrapper s then
+      wrapped "this skeleton" s
     else if !(s ? ctor) then
       refuse "policy-body/skeleton-malformed" s
         "a skeleton carries a `ctor` slot and this one does not; ${doorPointer}"
@@ -441,6 +489,8 @@ let
     else if !isAttrs c then
       refuse "policy-body/skeleton-malformed" c
         "a clause is an emission skeleton, `{ over, emit }`, or a door clause; ${doorPointer}"
+    else if isWrapper c then
+      wrapped "this clause" c
     else if isRefusal c then
       c
     else if c ? over then
@@ -561,6 +611,8 @@ let
         "a bare lambda is not a policy body — its constructors cannot be read without firing (V1); ${doorPointer}"
     else if !isAttrs v then
       refuse "policy-body/skeleton-malformed" v "a policy body is a record; ${doorPointer}"
+    else if isWrapper v then
+      wrapped "this policy body" v
     else if isRefusal v then
       v
     else if v ? clauses then
