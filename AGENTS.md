@@ -78,7 +78,7 @@ document's prose in one cell, so neither side can drift onto the other.
   they are IDENTIFIERS resolved against the frozen set, and a rule's atoms are MEMBERSHIP FACTS.
   Two universes; collapsing them would make an identifier derivable.
 - **`program`** — `program frozen declarations` → gen-scope's own program value, **unchanged and
-  unwrapped**. It refuses one thing by name: a relatum no strictly-earlier pass settled.
+  unwrapped**, save for `unnamedAbsences` below. It refuses one thing by name: a relatum no strictly-earlier pass settled.
 - **`unresolvedRelata`** — `unresolvedRelata frozen declarations`: the refusal's CONTENT, as data. `tryEval` discards message text, so a
   suite that could only assert THAT something refused would be equally satisfied by a construction
   with one refusal in it. This is what the throw renders.
@@ -158,8 +158,8 @@ resubmission that reorders a body or repeats a literal is the same rule, and is 
 the difference, so `withhold.nix` asserts the index's structure.
 
 The passes are the caller's to drive (see "What this library does NOT do"). What a stepping caller
-owes — resubmitting every earlier declaration — is enforced at the entry through `prior`. To leave out a rule whose firing the new context no longer produces, solve with `prior = null`, which starts a new first pass. What stays
-the caller's is restating any assertion it wants to hold at a later pass, and `complete = true`, set
+owes — resubmitting every earlier declaration — is enforced at the entry through `prior`. A firing from `instanceDeclarations` with a `suppliedFact` namer is resubmitted when the context only gained coordinates; without the namer, one that rests on an absence is refused at a further pass. To leave out a rule from any other firing that the new context no longer produces, solve with `prior = null`, which starts a new first pass. What stays
+the caller's is passing the same `suppliedFact` namer at every pass, applying again every application whose context grew, keeping a supplied coordinate's value, restating any assertion it wants to hold at a later pass, and `complete = true`, set
 only on its own knowledge that nothing further can arrive.
 
 ### The resolved relation
@@ -257,26 +257,40 @@ never recovered by firing.
   condition and body terms and, for a skeleton, its constructor (the relation `rule-<ctor>`) and (for `member`) its kind, so two
   records of one application never share an identity; each fired declaration carries its firing
   identity over the rule and the `sources` of its reads (an absent declared coordinate enters as a
-  fixed absence tag). Context keys are an open world:
+  fixed absence tag). A firing that read a declared coordinate and did not find it also carries
+  `__mint.absent`, an attrset from each such name to whether the firing rests on the absence, that is,
+  whether supplying the coordinate could change it. It is read off one support and resolves nothing the
+  firing did not: every item of an `all` that holds or an `any` that fails, otherwise the first item
+  that decides, unless an item built from `has`, `not`, `all` and `any` decides whatever arrives; the
+  condition and the taken branch of an `if`; a `default`'s fallback where it was used. Context keys are an open world:
   `groundInstances` does not inspect them, so an option placed in the context map
   (`{ thimble = "x"; sources = { … }; }`) is read as a coordinate named `sources`, never as the
   option, which is ignored, by design. Options go in the first argument:
   `groundInstances { sources = { … }; } context body`.
-- **`instanceDeclarations`** — `instanceDeclarations { fact; abnormal; } applications` →
+- **`instanceDeclarations`** — `instanceDeclarations { fact; abnormal; suppliedFact ?; } applications` →
   `{ declarations; firings; }`, or the interpreter's tagged refusal returned unchanged. A door with
-  the required pair `fact` and `abnormal`, configuration first. Each application
+  the required pair `fact` and `abnormal` and the optional `suppliedFact`, configuration first. Each application
   `{ body; context; at; when; sources ? { }; door ? null; }` (closed; `at` a context identifier
   string, `when` a literal-tier term) is fired through `groundInstances`, and each firing lowers to
   a declaration `program` takes: a `member`, `deliver`, `edge` or `realize` firing to the caller's
   fact `fact view` (`{ head; relata; label?; promote?; }`, closed), a `suppress` firing of target `S`
   to the abnormality `abnormal { policy = S; at; }` (`{ head; relata; }`, closed), each under
-  `all [ when (not (has (abnormal { policy; at; }).head)) ]`. The bridge writes no atom. `firings`
+  `all [ when (not (has (abnormal { policy; at; }).head)) ]`. `suppliedFact { name; at; }`
+  (`{ head; relata; }`, closed) names the fact that `name` is supplied at `at`: each coordinate a
+  firing read and did not find adds `not (has <its head>)` to that rule, and every coordinate a context
+  supplies is declared as a fact, so a later pass that supplies it withdraws the firing. Without the
+  namer, a declaration that rests on an absence carries `__unnamedAbsence`, `{ policy; at; coordinate; }`;
+  `program` lists such rules as `unnamedAbsences` (absent when there are none), the record indexes them
+  by rule key under the same name, and `model` refuses one that its `prior` already held, unless
+  another declaration of the pass states the same rule. The bridge writes no atom. `firings`
   maps each FIRING identity (`instance-firing` over the policy, `at` and the interpreter's firing
   mint) to its view `{ ctor; payload | target; kind?; policy; at; firing; head; }`; the output is in
   identity order. Only fired suppression defeats: the declared codomain is never read. Refused by
   name (`gen-program.instanceDeclarations: …`, catchably): one policy applied twice at one `at`; two
   different bodies under one name; a head named both as a fact and as an abnormality; one head
-  naming two different facts; a firing with no `__mint` (a door's output) or an unmintable one; a
+  naming two different facts; one `at`
+  whose context supplies a coordinate in one application and lacks it in another; a coordinate head
+  shared by two coordinates, a conclusion or an abnormality of the same pass; a firing with no `__mint` (a door's output) or an unmintable one; a
   constructor outside `ctorNames`; a non-string head; a namer result carrying a field outside its
   closed set; a missing field. A `forEach` firing's identity carries its item's name under a keyed
   `over`; under a list it carries the index, moves with the order of `over`, and is not a semantic

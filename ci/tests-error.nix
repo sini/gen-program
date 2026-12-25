@@ -219,6 +219,14 @@ let
   idx = import ./tests/_fixtures/instance-declarations.nix { inherit prelude genProgram T; };
   bridged = names: apps: builtins.deepSeq (idx.B names apps).declarations true;
   bridgeWho = "gen-program.instanceDeclarations";
+  late = import ./tests/_fixtures/late-coordinates.nix { inherit genProgram T; };
+  bridgedLate =
+    names: apps: builtins.deepSeq (genProgram.instanceDeclarations names apps).declarations true;
+  lateNamed = suppliedFact: late.named // { inherit suppliedFact; };
+  constantly = head: _: {
+    inherit head;
+    relata = [ ];
+  };
 in
 {
   # An unknown root argument is refused by name before `forced` resolves anything, so the throwing
@@ -333,6 +341,52 @@ in
       ];
       expectedError.msg = exactly (
         refusals.unknownOption "${bridgeWho}: the `abnormal` namer's result" [
+          "head"
+          "relata"
+        ] "label"
+      );
+    };
+
+    # The coordinates a firing read and did not find (`tests/late-coordinates.nix`).
+    test-model-refuses-an-unnamed-absence-at-a-further-pass = {
+      expr = (late.staged late.names [ late.c1 late.c2 ] [ late.pin ]).trueAtoms;
+      expectedError.msg = exactly "gen-program.model: 'f@p' came from an earlier pass, where a firing of 'pin' at 'p' rested on the absence of 'y', and no `suppliedFact` namer named that fact, so this pass cannot tell whether it still holds; pass `suppliedFact = { name, at }: { head; relata; }` to `instanceDeclarations` at every pass, or solve this pass's own firings with `prior = null`";
+    };
+    test-instance-declarations-refuses-a-torn-context = {
+      expr = bridgedLate late.named [
+        (late.app late.c1 late.pin)
+        (late.app late.c2 late.other)
+      ];
+      expectedError.msg = exactly "${bridgeWho}: 'y' is supplied by one application's context and absent from another's, both at 'p'; a context identifier names one context";
+    };
+    test-instance-declarations-refuses-one-head-for-two-coordinates = {
+      expr = bridgedLate (lateNamed ({ name, ... }: constantly "ctx:${name}" null)) [
+        (late.appAt "p" late.c1 late.pin)
+        (late.appAt "q" late.c1 late.pin)
+      ];
+      expectedError.msg = exactly "${bridgeWho}: the `suppliedFact` namer names 'ctx:x' for both 'x' at 'p' and 'x' at 'q'; one atom is one fact, so the head must tell the name and the context identifier apart";
+    };
+    test-instance-declarations-refuses-a-coordinate-named-as-a-conclusion = {
+      expr = bridgedLate (lateNamed (constantly "f@p")) [ (late.app { } late.pin) ];
+      expectedError.msg = shaped "instance-firing" [
+        "${bridgeWho}: 'f@p' is named both as a coordinate and as the conclusion of the firing "
+        "; one atom is one fact"
+      ];
+    };
+    test-instance-declarations-refuses-a-coordinate-named-as-an-abnormality = {
+      expr = bridgedLate (lateNamed (constantly "ab:pin@p")) [ (late.app { } late.pin) ];
+      expectedError.msg = exactly "${bridgeWho}: 'ab:pin@p' is named both as a coordinate and as an abnormality; one atom is one fact";
+    };
+    test-instance-declarations-refuses-a-non-string-coordinate = {
+      expr = bridgedLate (lateNamed (constantly 7)) [ (late.app late.c1 late.pin) ];
+      expectedError.msg = exactly "${bridgeWho}: the `suppliedFact` namer returned a int head for 'x' at 'p'; an atom is a string the caller names";
+    };
+    test-instance-declarations-refuses-a-label-from-the-coordinate-namer = {
+      expr = bridgedLate (lateNamed (v: late.suppliedFact v // { label = "l"; })) [
+        (late.app late.c1 late.pin)
+      ];
+      expectedError.msg = exactly (
+        refusals.unknownOption "${bridgeWho}: the `suppliedFact` namer's result" [
           "head"
           "relata"
         ] "label"
@@ -630,7 +684,7 @@ in
           complete = false;
         };
       };
-      expectedError.msg = exactly "gen-program.model: this pass's program drops 1 rule(s) of the prior pass, headed 'r' — a prior pass's verdicts are not rules, so a dropped rule re-derives nothing it settled. If the declaration still holds, resubmit it. If it came from a firing that this pass's context no longer produces, resubmitting it would keep a conclusion whose premise is gone: leave it out and solve with `prior = null`; that starts a new first pass, so answers read from the earlier records no longer hold";
+      expectedError.msg = exactly "gen-program.model: this pass's program drops 1 rule(s) of the prior pass, headed 'r' — a prior pass's verdicts are not rules, so a dropped rule re-derives nothing it settled. If the declaration still holds, resubmit it. If it came from `instanceDeclarations` with a `suppliedFact` namer and the context only gained coordinates, resubmit it too: what it read as absent is in the rule. If it came from any other firing that this pass's context no longer produces, resubmitting it would keep a conclusion whose premise is gone: leave it out and solve with `prior = null`; that starts a new first pass, so answers read from the earlier records no longer hold";
     };
     test-prior-not-a-record-message = {
       expr = genProgram.model {

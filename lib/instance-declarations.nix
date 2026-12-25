@@ -4,13 +4,15 @@
 # Spec of record: den-ag-design specs/2026-11-16-gen-program-rules-of-bridge-spec.md,
 # under its spec gate's conditions.
 #
-# `instanceDeclarations { fact; abnormal; } applications` fires each application through
+# `instanceDeclarations { fact; abnormal; suppliedFact ?; } applications` fires each application through
 # `groundInstances` and returns `{ declarations; firings; }`: the declarations `program` takes, and
 # the firings they came from keyed by FIRING identity. Every atom is a string the caller wrote:
 # `fact view -> { head; relata; label?; promote?; }` names a member/deliver/edge/realize firing's
 # fact, and `abnormal { policy; at; } -> { head; relata; }` names the abnormality a suppress firing
 # asserts and every firing of `policy` at `at` is defeated by (McCarthy's pair, as gen-rules'
-# catalogue states it). The bridge writes only the BODY: the application's `when`, and `not ab`.
+# catalogue states it). The optional `suppliedFact { name; at; } -> { head; relata; }` names the fact
+# that `name` is supplied at `at`. The bridge writes only the BODY: the application's `when`,
+# `not ab`, and `not` each coordinate the firing read and did not find.
 #
 # Three identities stay apart: the FACT is the caller's head (two firings naming one head are two
 # supports of it), the FIRING is minted here over the interpreter's firing mint plus the policy and
@@ -164,6 +166,7 @@ let
           in
           {
             inherit id x;
+            absent = d.__mint.absent or { };
             view = (removeAttrs d [ "__mint" ]) // {
               policy = x.app.body.name;
               inherit (x.app) at;
@@ -177,6 +180,94 @@ let
       # terms, same context). It collapses.
       firings = builtins.mapAttrs (_: builtins.head) (builtins.groupBy (f: f.id) views);
       ids = attrNames firings;
+
+      # ── THE COORDINATES A FIRING READ AND DID NOT FIND ──
+      # A firing decided by an absence holds only while the coordinate stays absent, and the solver can
+      # withdraw it only if the absence is in the program. So an absent read is lowered to
+      # `not (has <the coordinate's atom>)`, and an application states as a fact every coordinate its
+      # context supplies, whether or not its own body reads it: the firing that found the coordinate
+      # absent may be another application's, or an earlier pass's.
+      hasCoordinate = names ? suppliedFact;
+      coordinate =
+        name: at:
+        let
+          c = prelude.checkOptions "${who}: the `suppliedFact` namer's result" [ "head" "relata" ] (
+            names.suppliedFact { inherit name at; }
+          );
+        in
+        if isString c.head then
+          c
+        else
+          throw "${who}: the `suppliedFact` namer returned a ${builtins.typeOf c.head} head for '${name}' at '${at}'; an atom is a string the caller names";
+      whenOf =
+        f:
+        if f.absent == { } || !hasCoordinate then
+          f.x.guard
+        else
+          tm.all (
+            [ f.x.guard ] ++ map (n: tm.not (tm.has (coordinate n f.view.at).head)) (attrNames f.absent)
+          );
+      # Every coordinate this pass names, grouped by its atom; within a group the supplied ones first.
+      namedCoordinates =
+        supplied: at:
+        map (name: {
+          inherit supplied name at;
+          fact = coordinate name at;
+        });
+      coordinates = builtins.groupBy (c: c.fact.head) (
+        if !hasCoordinate then
+          [ ]
+        else
+          concatMap (x: namedCoordinates true x.app.at (attrNames x.app.context)) fired
+          ++ concatMap (f: namedCoordinates false f.view.at (attrNames f.absent)) (
+            builtins.attrValues firings
+          )
+      );
+      supplied = concatMap (g: if (builtins.head g).supplied then [ (builtins.head g).fact ] else [ ]) (
+        builtins.attrValues coordinates
+      );
+      # A coordinate's atom is one fact: no second coordinate, no conclusion and no abnormality shares it.
+      coordinatesApart = builtins.all (
+        h:
+        let
+          g = coordinates.${h};
+          c = builtins.head g;
+          others = filter (o: o.name != c.name || o.at != c.at) g;
+          o = builtins.head others;
+        in
+        if others != [ ] then
+          throw "${who}: the `suppliedFact` namer names '${h}' for both '${c.name}' at '${c.at}' and '${o.name}' at '${o.at}'; one atom is one fact, so the head must tell the name and the context identifier apart"
+        else if c.supplied && builtins.any (o: !o.supplied) g then
+          throw "${who}: '${c.name}' is supplied by one application's context and absent from another's, both at '${c.at}'; a context identifier names one context"
+        else if abHeads ? ${h} then
+          throw "${who}: '${h}' is named both as a coordinate and as an abnormality; one atom is one fact"
+        else
+          true
+      ) (attrNames coordinates);
+      conclusionsApart =
+        !hasCoordinate
+        || builtins.all (
+          id:
+          !(coordinates ? ${decls.${id}.head})
+          || throw "${who}: '${decls.${id}.head}' is named both as a coordinate and as the conclusion of the firing ${id}; one atom is one fact"
+        ) ids;
+      # Without the namer the absence is not in the program: the answer is right for this pass, and
+      # nothing could withdraw it at a later one. So the declaration carries what it rests on, and
+      # `model` refuses it once it reaches a further pass.
+      unnamed =
+        f:
+        let
+          resting = if hasCoordinate then [ ] else filter (n: f.absent.${n}) (attrNames f.absent);
+        in
+        if resting == [ ] then
+          { }
+        else
+          {
+            __unnamedAbsence = {
+              inherit (f.view) policy at;
+              coordinate = builtins.head resting;
+            };
+          };
 
       # A namer's result is closed: a field the bridge would overwrite (`when`) or drop is refused.
       ab =
@@ -197,10 +288,11 @@ let
           in
           {
             inherit (a) head relata;
-            when = f.x.guard;
+            when = whenOf f;
           }
+          // unnamed f
         else
-          (factOf f.view) // { when = f.x.guard; };
+          (factOf f.view) // { when = whenOf f; } // unnamed f;
       # One declaration per firing identity, shared by the declarations, the fact checks and the
       # firings' heads.
       decls = builtins.mapAttrs (_: declOf) firings;
@@ -284,8 +376,8 @@ let
     else
       builtins.seq byApp (
         builtins.seq byName (
-          builtins.seq byHead {
-            declarations = builtins.attrValues decls;
+          builtins.seq (byHead && coordinatesApart && conclusionsApart) {
+            declarations = builtins.attrValues decls ++ supplied;
             firings = builtins.mapAttrs (id: f: f.view // { head = decls.${id}.head; }) firings;
           }
         )
@@ -300,6 +392,7 @@ in
       "fact"
       "abnormal"
     ];
+    optional = [ "suppliedFact" ];
     open = true;
   } ruleBridge;
 }

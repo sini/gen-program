@@ -70,6 +70,7 @@ let
     concatMap
     elem
     filter
+    foldl'
     genList
     head
     isAttrs
@@ -857,15 +858,110 @@ let
 
       # R9: a fired declaration's identity is the rule identity plus its firing atoms, the derived
       # reads of the condition and the body, each by source.
-      firingMint =
-        env: rule: c:
+      # `absent` beside the mint maps each declared coordinate the firing read and did not find to
+      # whether the firing RESTS on that absence: whether supplying it could withdraw the firing. It
+      # covers the firing's own reads and `outer`, those of the iteration or door clause it came
+      # through. A firing that found everything it read carries no such field.
+      # The value of a term rests on an absence where some arrival could change it, read off one support:
+      # an `all` that holds, or an `any` that fails, needs every item; otherwise the first item that
+      # decides it is the support, unless `has` alone fixes the outcome whatever arrives. Of an `if` the
+      # condition and the branch taken count, of a `default` the fallback only where it was used.
+      #
+      # One walk returns three lazy answers per term, so a nested condition is read once: `value`, which
+      # is asked for only where the firing resolved it too; `fixed`, the value `has` alone fixes, or
+      # null; and `on`, the absent coordinates the value rests on.
+      support =
+        env: t:
         let
-          ids = readIds env (prelude.unique (readCtxHeads c.condition ++ readCtxHeads c.body));
+          f = t.__bodyTerm or null;
+          sub = support env;
+          leaf = on: {
+            value = res env t;
+            fixed = null;
+            inherit on;
+          };
+          absentHead = n: if env.context ? ${n} then [ ] else [ n ];
+          operand = sub t.operand;
+          items = map sub t.items;
+          stop = f == "Any";
+          fails = i: i.value != stop;
+          cond = sub t.cond;
+          taken = sub (if cond.value then t.then_ else t.else_);
+          reached = foldl' (
+            v: seg: if v != null && isAttrs v.at && v.at ? ${seg} then { at = v.at.${seg}; } else null
+          ) { at = env.context.${t.head}; } t.path;
+        in
+        if f == "Has" then
+          leaf (absentHead t.name) // { fixed = if env.context ? ${t.name} then true else null; }
+        else if f == "Always" then
+          leaf [ ] // { fixed = true; }
+        else if f == "Eq" then
+          leaf (absentHead (head t.path))
+        else if f == "ReadCtx" then
+          leaf (absentHead t.head)
+        else if f == "Default" then
+          leaf (
+            if !(env.context ? ${t.head}) then
+              [ t.head ]
+            else if reached != null then
+              [ ]
+            else
+              (sub t.fallback).on
+          )
+        else if f == "Not" then
+          {
+            value = !operand.value;
+            fixed = if operand.fixed == null then null else !operand.fixed;
+            inherit (operand) on;
+          }
+        else if f == "All" || f == "Any" then
+          rec {
+            value = if all fails items then !stop else stop;
+            fixed =
+              if builtins.any (i: i.fixed == stop) items then
+                stop
+              else if all (i: i.fixed == !stop) items then
+                !stop
+              else
+                null;
+            on =
+              if value != stop then
+                concatMap (i: i.on) items
+              else if fixed == stop then
+                [ ]
+              else
+                (foldl' (found: i: if found == null && !(fails i) then i else found) null items).on;
+          }
+        else if f == "If" then
+          {
+            inherit (taken) value;
+            fixed = null;
+            on = cond.on ++ taken.on;
+          }
+        else
+          leaf (if f == null then [ ] else concatMap (x: (sub x).on) (children t));
+      restsOn = env: t: (support env t).on;
+      absentOf =
+        env: reads: condition: other:
+        let
+          missing = if env.declared == null then [ ] else filter (n: !(env.context ? ${n})) reads;
+          resting = restsOn env condition ++ restsOn env other;
+        in
+        if missing == [ ] then { } else prelude.genAttrs missing (n: elem n resting);
+      joinAbsent = a: b: if a == { } then b else a // mapAttrs (n: rests: rests || (a.${n} or false)) b;
+      withAbsent =
+        names: mint:
+        if names == { } then mint else mint // { absent = joinAbsent names (mint.absent or { }); };
+      firingMint =
+        env: outer: rule: c:
+        let
+          reads = prelude.unique (readCtxHeads c.condition ++ readCtxHeads c.body);
+          ids = readIds env reads;
         in
         if rule == null || ids == null then
           { unmintable = "a read of this firing has no source identity, or the rule has none"; }
         else
-          {
+          withAbsent (joinAbsent outer (absentOf env reads c.condition c.body)) {
             minted = hashIdentity "rule-firing" [ "rule" "sources" ] (
               l:
               {
@@ -900,7 +996,7 @@ let
           );
 
       fireSkeleton =
-        env: s:
+        env: outer: s:
         let
           cond = res env (s.when or term.always);
           fired =
@@ -942,7 +1038,7 @@ let
             (
               fired
               // {
-                __mint = firingMint env (digest s) {
+                __mint = firingMint env outer (digest s) {
                   condition = s.when or term.always;
                   body = bodyTermOf s;
                 };
@@ -951,9 +1047,13 @@ let
           ];
 
       fireDoor =
-        env: scope: c:
+        env: scope: outer: c:
         let
-          cond = res env (c.when or term.always);
+          condition = c.when or term.always;
+          absent = joinAbsent outer (
+            absentOf env (prelude.unique (readCtxHeads condition ++ readCtxHeads c.body)) condition c.body
+          );
+          cond = res env condition;
           r = res env c.body;
         in
         if isRefusal cond then
@@ -967,18 +1067,20 @@ let
             scope' = scope // (r.scope or { });
             env' = envOf env.context env.declared env.sources scope';
           in
-          collect (map (fireOutput env' scope') r.output);
+          collect (map (fireOutput env' scope' absent) r.output);
 
       # The door's output is data: fired declarations, and nested door clauses. A nested door clause
       # passes the same walk as a written one, under the body's one `D`, before it fires under the
       # environment extended with the scope the door returned (design Section 3 (f), G5).
       fireOutput =
-        env: scope: o:
+        env: scope: absent: o:
         if isAttrs o && o ? body && !(o ? ctor) then
           let
             w = walkDoor env.declared o;
           in
-          if isRefusal w then w else fireDoor env scope w
+          if isRefusal w then w else fireDoor env scope absent w
+        else if absent != { } && isAttrs o && o ? __mint then
+          [ (o // { __mint = withAbsent absent o.__mint; }) ]
         else
           [ o ];
 
@@ -986,6 +1088,7 @@ let
         env: scope: c:
         if c ? over then
           let
+            absent = absentOf env (readCtxHeads c.over) term.always c.over;
             ok = res env (overCondition c.over);
             items = res env c.over;
           in
@@ -1006,7 +1109,7 @@ let
                     env.sources // (if src == null then { } else { item = src; })
                   ) scope;
                 in
-                map (fireSkeleton env') c.emit
+                map (fireSkeleton env' absent) c.emit
               ) (attrNames items)
             )
           else if !isList items then
@@ -1029,14 +1132,14 @@ let
                       env.sources // (if src == null then { } else { item = src; })
                     ) scope;
                   in
-                  map (fireSkeleton env') c.emit
+                  map (fireSkeleton env' absent) c.emit
                 ) (length items)
               )
             )
         else if c ? ctor then
-          fireSkeleton env c
+          fireSkeleton env { } c
         else
-          fireDoor env scope c;
+          fireDoor env scope { } c;
     in
     builtins.seq a (
       if isRefusal b then

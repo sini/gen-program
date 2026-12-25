@@ -208,16 +208,18 @@ pass2 = genProgram.model { program = p2; interpretation = [ ]; complete = true; 
 
 **No verdict crosses a pass.** Each pass solves its own cumulative program from scratch, at its own
 `complete`, under its own `interpretation`, so the final pass's answers are the final graph's
-answers whatever the pass boundaries were: the semantics never mentions arrival. A carried `undefined` used to pin an atom a
+answers whatever the pass boundaries were, provided contexts only gain coordinates and a supplied
+value does not change: the semantics never mentions arrival. A carried `undefined` used to pin an atom a
 later rule settled — a negation cycle broken by a later fact stayed `U` — and the protocol no longer
 derives any carry. A caller can still rebuild that pin by hand, by forwarding a prior pass's
 verdicts as its own `interpretation`: that is this pass's assertion, answered as asserted, and it is
 not the protocol. `prior` is the **omission guard** and nothing else:
 `p2` must contain **every** rule of `pass1.rules` — a prior pass's verdicts are not rules, so a
 delta-only program re-derives nothing earlier passes settled — or `model` refuses by name,
-catchably. If a rule came from a firing that the new context no longer produces, do not resubmit it:
-solve with `prior = null`; that starts a new first pass, so answers read from the earlier records
-no longer hold. A body is a set of literals, so a resubmission may reorder a body or repeat a literal.
+catchably. If a rule came from `instanceDeclarations` with a `suppliedFact` namer and the context only gained coordinates, resubmit it
+too: what it read as absent is in the rule. If it came from any other firing that this pass's context
+no longer produces, do not resubmit it: solve with `prior = null`; that starts a new first pass, so
+answers read from the earlier records no longer hold. A body is a set of literals, so a resubmission may reorder a body or repeat a literal.
 `pass1.rules` is an index keyed by each rule's canonical JSON rendering (bodies sorted and
 deduplicated), so the check is a lookup per rule rather than a scan. `prior` is required: a first or single pass states `prior = null`.
 What remains the caller's is `complete = true`, set only once it knows, by its own external
@@ -317,7 +319,7 @@ well-founded engine.
 
 ### Fired bodies as declarations
 
-`instanceDeclarations { fact; abnormal; } applications` joins the two algebras. Each application
+`instanceDeclarations { fact; abnormal; suppliedFact ?; } applications` joins the two algebras. Each application
 `{ body; context; at; when; sources ? { }; door ? null; }` is fired through `groundInstances`, and
 each fired record becomes a declaration `program` takes, so suppression among fired policies is
 solved by the same well-founded engine as any other program. The caller names every atom:
@@ -329,15 +331,50 @@ undefined and admitted, a self-suppression is undefined and refused, each named 
 guessed. Only fired suppression defeats: a suppress clause whose condition is false at the context
 suppresses nothing, whatever the declared codomain says.
 
+**A firing can rest on an absence**, and a later pass can supply what was absent. `suppliedFact { name; at; }`
+names the fact that the coordinate `name` is supplied at `at`. The bridge then adds `not` that fact to
+the rule of every firing that read `name` and did not find it, and states the fact for every
+coordinate a context supplies. So a later pass that supplies `name` withdraws the earlier conclusion,
+with the earlier declarations resubmitted as they were.
+
+A firing rests on an absence only where an arrival could change it. `any [ (has "x") (has "y") ]` with
+`x` supplied does not, and neither does `any [ (not (has "y")) (has "x") ]`: `x` alone decides it. In an
+`any` that holds, the first true item counts, unless some item built from `has`, `not`, `all` and `any`
+holds whatever arrives; an `all` that fails is read the same way. Of an `ifThenElse` the condition and
+the branch taken count, of a `default` the fallback where it was used. An `eq` standing after the item
+that decides is never looked at, because that would read a value the firing did not; and two items that
+only together cover every case, as in `any [ (has "y") (not (has "y")) ]`, still count as resting.
+
+**Without `suppliedFact`, a firing that rests on an absence is good for one pass.** That pass answers
+over its own context. When the declaration reaches a further pass, one whose `prior` already holds
+it, `model` refuses it by name, unless the pass also states the same rule through a declaration that
+rests on nothing. The declaration carries
+this as `__unnamedAbsence`. Hand declarations on as `instanceDeclarations` returned them: one rebuilt
+from its `head`, `relata` and `when` loses the mark, and a stale conclusion is then not refused. The
+same holds for earlier declarations solved with `prior = null`, which states that no pass came before.
+A `fact` head built from `v.firing` needs the namer as well, even where the condition only asks for
+presence: a firing's identity records which coordinates were absent, so it changes when one arrives
+and the earlier fact stays beside the new one. Stating a source for the absent coordinate from the
+first pass on also keeps the identity.
+
+With `suppliedFact`, four duties stay the caller's, and none is checked: the same namer is passed at
+every pass, since a pass without it states no arrival and an earlier conclusion then stays; when the context at `at` grows,
+every application at that `at` is applied again in the pass, since an earlier firing that read the
+coordinate as absent is withdrawn and only a new firing can restate its conclusion; a supplied
+coordinate keeps its value; and coordinate heads are kept apart from every other atom, by a prefix for example, since a clash is seen
+only with something that fired in the same pass. An absence that only a closure behind a door
+tests is not seen, because the closure's reads are not terms.
+
 ```nix
 r = instanceDeclarations {
   fact = v: { head = "${v.ctor}:${v.policy}@${v.at}"; relata = [ ]; };
   abnormal = { policy, at }: { head = "ab:${policy}@${at}"; relata = [ ]; };
+  suppliedFact = { name, at }: { head = "supplied:${name}@${at}"; relata = [ ]; };
 } [
   { body = pleat; context = ctx; at = "bolt:a"; when = has "bolt:a"; sources.spool = "spool:a"; }
   { body = hem;   context = ctx; at = "bolt:a"; when = has "bolt:a"; sources.spool = "spool:a"; }
 ];
-# r.declarations : what `program` takes; r.firings : firing identity -> the fired record and its head
+# r.declarations : what `program` takes, the supplied coordinates included; r.firings : firing identity -> the fired record and its head
 ```
 
 A firing's identity is minted over the interpreter's firing identity, the policy and `at`; a

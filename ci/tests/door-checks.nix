@@ -5,10 +5,11 @@
 # After P2 a door step is one of two kinds (spec §p2.3.1):
 #   · an OPTIONS step — one closed set, first in the call: `declaration { pos?; neg?; label?;
 #     promote?; when?; } relata head` and `groundInstances { door?; sources?; } context body`;
-#   · a KEYED RECORD — open (R5), every field required, kept as one record because its fields are
+#   · a KEYED RECORD — open (R5), kept as one record because its fields are
 #     two or more configuration operands with no natural order (the keyed-record ruling,
-#     2026-09-28): `model`, `mkModel`, `adjudicate`, `body`, and `instanceDeclarations`' namer pair
-#     `{ fact; abnormal; }`, configuration first and the applications last.
+#     2026-09-28): `model`, `mkModel`, `adjudicate`, `body`, and `instanceDeclarations`' namers
+#     `{ fact; abnormal; suppliedFact ?; }`, configuration first and the applications last. A field
+#     the door can answer without is published as `optional`.
 # `program frozen declarations`, `unresolvedRelata frozen declarations` and `ruleEdges model
 # declarations` are positional (rule 4): their arity is structural and they carry no row. No record
 # step sits behind an options step here, so no door carries `optionsStep` (G10 has no row).
@@ -133,6 +134,7 @@ let
         "fact"
         "abnormal"
       ];
+      optional = [ "suppliedFact" ];
       good = {
         fact = _: {
           head = "h";
@@ -285,9 +287,12 @@ in
       expected = perRecord (
         _: r: {
           inherit (r) required;
-          optional = [ ];
+          optional = r.optional or [ ];
           open = true;
-          args = builtins.listToAttrs (map (f: prelude.nameValuePair f false) r.required);
+          args = builtins.listToAttrs (
+            map (f: prelude.nameValuePair f false) r.required
+            ++ map (f: prelude.nameValuePair f true) (r.optional or [ ])
+          );
         }
       );
     };

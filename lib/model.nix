@@ -218,6 +218,18 @@ let
           }) program.rules
         );
 
+        # The rules every declaration of which rests on the absence of a coordinate no atom names, by
+        # the same key. A rule another declaration also states holds without that absence.
+        unnamedAbsences =
+          let
+            marked = builtins.groupBy (u: ruleKey u.rule) (program.unnamedAbsences or [ ]);
+            stated = builtins.groupBy ruleKey program.rules;
+            only = builtins.filter (k: builtins.length marked.${k} == builtins.length stated.${k}) (
+              builtins.attrNames marked
+            );
+          in
+          if marked == { } then { } else prelude.genAttrs only (k: (builtins.head marked.${k}).absence);
+
         # gen-scope's own enumerations, over its own extended base, in its order. Nothing is
         # removed: a WITHHELD atom moves from `trueAtoms` or `falseAtoms` to `withheldAtoms`, so the
         # four lists still partition the base and a withheld answer cannot be read back out of either.
@@ -374,11 +386,21 @@ let
           };
         };
         omitted = builtins.filter (k: !(result.rules ? ${k})) priorKeys;
+        # A rule of the prior pass that rests on an absence nothing names. Its context may have gained
+        # the coordinate since, and no rule of this pass says whether it did.
+        carried = prior.unnamedAbsences or { };
+        stale = builtins.filter (k: result.unnamedAbsences ? ${k}) (builtins.attrNames carried);
       in
       if omitted != [ ] then
         throw "gen-program.model: this pass's program drops ${toString (builtins.length omitted)} rule(s) of the prior pass, headed ${
           builtins.concatStringsSep ", " (map (k: "'${prior.rules.${k}.head}'") omitted)
-        } — a prior pass's verdicts are not rules, so a dropped rule re-derives nothing it settled. If the declaration still holds, resubmit it. If it came from a firing that this pass's context no longer produces, resubmitting it would keep a conclusion whose premise is gone: leave it out and solve with `prior = null`; that starts a new first pass, so answers read from the earlier records no longer hold"
+        } — a prior pass's verdicts are not rules, so a dropped rule re-derives nothing it settled. If the declaration still holds, resubmit it. If it came from `instanceDeclarations` with a `suppliedFact` namer and the context only gained coordinates, resubmit it too: what it read as absent is in the rule. If it came from any other firing that this pass's context no longer produces, resubmitting it would keep a conclusion whose premise is gone: leave it out and solve with `prior = null`; that starts a new first pass, so answers read from the earlier records no longer hold"
+      else if prior != null && stale != [ ] then
+        let
+          k = builtins.head stale;
+          a = carried.${k};
+        in
+        throw "gen-program.model: '${prior.rules.${k}.head}' came from an earlier pass, where a firing of '${a.policy}' at '${a.at}' rested on the absence of '${a.coordinate}', and no `suppliedFact` namer named that fact, so this pass cannot tell whether it still holds; pass `suppliedFact = { name, at }: { head; relata; }` to `instanceDeclarations` at every pass, or solve this pass's own firings with `prior = null`"
       else
         result
     );

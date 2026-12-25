@@ -212,16 +212,27 @@ let
     "promote"
     "when"
   ];
+  # A record may also carry `__unnamedAbsence`, which `instanceDeclarations` writes and `program`
+  # reads; the published door does not offer it.
   declarationRecord =
     args:
     let
-      a = prelude.checkOptions "gen-program.declaration" (
-        [
-          "head"
-          "relata"
-        ]
-        ++ declarationOptions
-      ) (prelude.checkRequired "gen-program.declaration" [ "head" "relata" ] args);
+      a =
+        prelude.checkOptions "gen-program.declaration"
+          (
+            [
+              "head"
+              "relata"
+            ]
+            ++ declarationOptions
+          )
+          (
+            # The mark is no field a caller writes, so the refusal's list of fields does not name it.
+            let
+              given = prelude.checkRequired "gen-program.declaration" [ "head" "relata" ] args;
+            in
+            if given ? __unnamedAbsence then removeAttrs given [ "__unnamedAbsence" ] else given
+          );
       inherit (a) head relata;
       pos = a.pos or [ ];
       neg = a.neg or [ ];
@@ -314,16 +325,32 @@ let
   # them — and with no minted atoms there is nothing to carry, so the wrapper goes too. A program
   # is plain data by its own module's statement, so handing it back as itself re-exports no build
   # (ADR-0014) and puts no second shape in front of a consumer.
+  #
+  # ONE FIELD IS ADDED, AND ONLY WHERE A DECLARATION CARRIES IT: `unnamedAbsences`, the rules that
+  # rest on the absence of a coordinate no atom names, each beside what it rests on. The rule cannot
+  # say so itself, and `model` needs it to refuse such a rule at a further pass.
   # POSITIONAL: `program frozen declarations`, as `unresolvedRelata`.
   program =
     frozen: declarations:
     let
       unresolved = unresolvedRelata frozen declarations;
+      unnamed = builtins.filter (d: d ? __unnamedAbsence) declarations;
     in
     if unresolved != [ ] then
       throw "gen-program: ${quoteAll unresolved} is not in the frozen set of relata that strictly earlier passes settled, so it does not resolve — a same-pass reference and a root relatum both reach this refusal by that one path, and neither is named as a cycle because a stratum's in-flight output is not nameable from inside it"
     else
-      scope.mkProgram (map rule declarations);
+      scope.mkProgram (map rule declarations)
+      // (
+        if unnamed == [ ] then
+          { }
+        else
+          {
+            unnamedAbsences = map (d: {
+              rule = rule d;
+              absence = d.__unnamedAbsence;
+            }) unnamed;
+          }
+      );
 in
 {
   inherit
