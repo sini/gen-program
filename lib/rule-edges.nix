@@ -3,8 +3,9 @@
 # A declaration carrying a `label` asserts that its head denotes `{ from = relata[0]; to =
 # relata[1]; label; }` — the record gen-scope's mint emits and the corpus's edge list carries. The
 # endpoints are the RELATA, so every one has already passed the frozen-set check in `program`
-# (ADR-0016 ruling 7, ADR-0033 clause 1): a same-pass endpoint cannot be written. The label is the
-# rule's own and never parsed out of the atom, which is caller text this library does not read.
+# (ADR-0016 ruling 7, ADR-0033 clause 1): an endpoint missing from that set refuses. That the set is
+# finished is the caller's duty, which the check cannot see. The label is the rule's own and never
+# parsed out of the atom, which is caller text this library does not read.
 #
 # ── WHY THIS LIVES HERE AND NOT IN gen-scope ──
 # gen-scope's model is over opaque atoms and its rules carry no relata: `rule` drops them before

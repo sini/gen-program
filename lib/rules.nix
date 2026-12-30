@@ -58,21 +58,23 @@
 #
 # ── THE FROZEN SET, AND WHY THE REFUSAL NAMES AN IDENTIFIER RATHER THAN A CYCLE ──
 # ADR-0016 ruling 7 with ADR-0033 clause 1: a pass resolves relata against what STRICTLY EARLIER
-# passes settled, so a later pass's program is built over closed input and no pass reads its own
-# in-flight output. ★ That is a CONSTRUCTION, not a theorem — ABW's theorem is about a stratified
-# program and a pass here carries negative cycles by premise, so the pass sequence is not an
-# instance of their iteration and this file claims none. **The interpretation changes the
-# boundary's REPRESENTATION, not the pass schedule**, so that question is inherited exactly as it
-# stood.
+# passes settled, and no pass consumes its own in-flight output. ★ THE DOOR CHECKS MEMBERSHIP ONLY:
+# every relatum is IN the set it is given. That the set is FINISHED — settled by strictly earlier
+# passes, holding nothing the declarations at hand are still deciding — is the CALLER's duty, and
+# nothing here can check it: an honest later pass, whose policy recurs, hands `program` the same two
+# arguments as a caller who added this pass's own nodes to the set. The right way is one pass after
+# the other, the next reading the result of the settled one. ★ The pass sequence is a CONSTRUCTION,
+# not a theorem — ABW's theorem is about a stratified program and a pass here carries negative
+# cycles by premise, so it is not an instance of their iteration and this file claims none. **The
+# interpretation changes the boundary's REPRESENTATION, not the pass schedule**, so that question is
+# inherited exactly as it stood.
 #
-# ★★ THE REFUSAL THAT FIRES IS THE UNRESOLVED-RELATUM ONE, AND NOT A CYCLE DETECTOR. ADR-0033:
-# "a same-pass reference CANNOT BE NAMED … there is no cycle check to run, because a stratum's
-# in-flight output is not nameable from inside it." A refusal naming a cycle would be a detector
-# for something inexpressible. What IS named is the identifier: resolution is identifier→identity
-# against the frozen set, a same-pass identifier is simply not in that set, and a ROOT relatum
-# refuses by the identical path because nothing earlier minted it either. ★ It is about RELATA —
-# identifiers — and never about ATOMS; collapsing the two universes would make an identifier
-# derivable.
+# ★★ THE REFUSAL THAT FIRES IS THE UNRESOLVED-RELATUM ONE, AND NOT A CYCLE DETECTOR. A refusal
+# naming a cycle would need the door to know which identifiers this pass mints, and it is not told.
+# What IS named is the identifier: resolution is identifier→identity against the set given, an
+# identifier missing from it refuses, and a ROOT relatum refuses by the identical path because
+# nothing earlier minted it either. ★ It is about RELATA — identifiers — and never about ATOMS;
+# collapsing the two universes would make an identifier derivable.
 {
   prelude,
   scope,

@@ -78,7 +78,9 @@ document's prose in one cell, so neither side can drift onto the other.
   they are IDENTIFIERS resolved against the frozen set, and a rule's atoms are MEMBERSHIP FACTS.
   Two universes; collapsing them would make an identifier derivable.
 - **`program`** — `program frozen declarations` → gen-scope's own program value, **unchanged and
-  unwrapped**, save for `unnamedAbsences` below. It refuses one thing by name: a relatum no strictly-earlier pass settled.
+  unwrapped**, save for `unnamedAbsences` below. It refuses one thing by name: a relatum that is not in `frozen`. It checks membership only:
+  that `frozen` is finished, holding what strictly earlier passes settled and nothing this pass is still deciding, is the caller's duty
+  (run one pass after the other; the next gets the settled result). A pass given its own nodes answers over in-flight output, unrefused.
 - **`unresolvedRelata`** — `unresolvedRelata frozen declarations`: the refusal's CONTENT, as data. `tryEval` discards message text, so a
   suite that could only assert THAT something refused would be equally satisfied by a construction
   with one refusal in it. This is what the throw renders.
@@ -423,7 +425,7 @@ name — the cheapest discharge available, and also asserted with a control.
 - **The compositional result is NOT established.** ABW's theorem is about a stratified program and
   a pass here carries negative cycles by premise, so the pass sequence is not an instance of their
   iteration. What replaces it is a CONSTRUCTION — ADR-0016 ruling 7's frozen set with ADR-0033
-  clause 1 — which makes each pass's input closed. No archived primary states that a sequence of
+  clause 1 — which makes each pass's input closed when the caller passes a finished set. No archived primary states that a sequence of
   well-founded models over successively frozen inputs inherits the properties a single one has.
   **This library claims the construction and not the theorem.**
 - **An acquisition gap.** VGRS 1991 is archived; Van Gelder 1993, which gives the alternating

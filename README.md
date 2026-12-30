@@ -232,6 +232,49 @@ makes a *model* total when it is two-valued over the Herbrand base, while van An
 about whether an answer **set** is complete. A field named `total` would read as one and mean the
 other.
 
+### The frozen set must be finished
+
+`program frozen declarations` checks one thing about relata: each is **in** the set you give it.
+That the set is **finished** — settled by passes strictly before this one — is your duty. The library
+cannot check it, because an honest later pass whose policy recurs passes exactly the same arguments
+as a pass that lists its own new nodes.
+
+The right way is one pass after the other, where the next pass gets the result of the settled one:
+
+```nix
+hosts = [ "host:a" "host:b" ];
+mint = { head = "user:x"; relata = { on = "host:a"; }; pos = [ "hired:x" ]; promote = "user"; };
+audit = { head = "edge:x-b"; relata = [ "user:x" "host:b" ]; label = "logs"; };
+
+pass1 = genProgram.model {
+  program = genProgram.program hosts [ mint { head = "hired:x"; relata = [ ]; } ];
+  interpretation = [ ];
+  complete = false;
+  prior = null;
+};
+
+# the next pass's set: the earlier one, plus the nodes pass 1 settled as present
+settled = hosts ++ builtins.filter (n: (pass1.resolve n).included) [ "user:x" ];
+
+decls = [ mint { head = "hired:x"; relata = [ ]; } audit ];
+pass2 = genProgram.model {
+  program = genProgram.program settled decls;
+  interpretation = [ ];
+  complete = true;
+  prior = pass1;
+};
+
+settled                                  # => [ "host:a" "host:b" "user:x" ]
+(genProgram.ruleEdges pass2 decls).reached
+# => [ { from = "user:x"; label = "logs"; to = "host:b"; } ]
+```
+
+Do not build the set from the declarations of the pass you are running. The pass would then relate
+nodes it is still deciding, a policy consuming its own output, and nothing refuses it: drop the
+`hired:x` fact, put `"user:x"` in the set by hand, and `reached` still holds the edge from `user:x`
+while `promoted` says there is no such node. With the set built from earlier passes only, `audit` is
+refused by name until one of them has settled `user:x`.
+
 ### The solved model's edges
 
 A declaration may carry a **`label`**. It then asserts that its head, when included, **is** the
@@ -467,7 +510,7 @@ Corollary 5.7's restriction working: the budget prices the contested corner, not
 - **It claims the construction and not the theorem.** ABW's theorem is about a *stratified*
   program, and a pass here carries negative cycles by premise, so the pass sequence is not an
   instance of their iteration. What replaces it is a frozen set per pass, which makes
-  each pass's input closed. **No archived primary states that a sequence of
+  each pass's input closed when the caller passes a finished set. **No archived primary states that a sequence of
   well-founded models over successively frozen inputs inherits what a single one has.**
 - **An acquisition gap is recorded as one.** VGRS 1991 is archived; Van Gelder 1993, which gives
   the alternating-fixpoint construction gen-scope actually iterates, is cited-not-held.

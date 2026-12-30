@@ -26,8 +26,8 @@
 #
 # ★★★ AND THE MESSAGES MATTER MORE HERE THAN THEY USUALLY DO, BECAUSE TWO OF THEM ARE THE WHOLE
 # CONTENT OF AN ORACLE. O4 asks that a same-pass reference refuse AS AN UNRESOLVED RELATUM and
-# NOT as a cycle — a refusal naming a cycle would be a detector for something ADR-0033 rules
-# inexpressible. That distinction lives in the text, and this file is where it is held.
+# NOT as a cycle — the door is not told which identifiers the pass mints, so it can name the
+# identifier and nothing more. That distinction lives in the text, and this file is where it is held.
 {
   genProgram,
   prelude,

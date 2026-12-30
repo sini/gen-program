@@ -1,12 +1,10 @@
-# ORACLE O4 — a same-pass reference FAILS TO RESOLVE, and the refusal that fires is the
-# UNRESOLVED-RELATUM one.
+# ORACLE O4 — a relatum missing from the frozen set FAILS TO RESOLVE, and the refusal that fires is
+# the UNRESOLVED-RELATUM one.
 #
-# ★★ THE ORACLE IS RECAST FROM THE OBVIOUS ONE, AND THE RECASTING IS THE POINT. Asking for "a
-# refusal naming the pass" would be asking for a detector for something ADR-0033 rules
-# inexpressible: "a same-pass reference CANNOT BE NAMED … there is no cycle check to run, because
-# a stratum's in-flight output is not nameable from inside it." What IS named is ADR-0016
-# ruling 7's own path — resolution is identifier→identity against the frozen set of STRICTLY
-# EARLIER passes, and a same-pass identifier is simply not in that set.
+# ★★ THE REFUSAL IS NOT A CYCLE DETECTOR. ADR-0016 ruling 7's path is resolution identifier→identity
+# against the frozen set, and a same-pass identifier is not in a set of STRICTLY EARLIER passes.
+# The door checks that membership and nothing else: that the set is finished is the caller's duty,
+# and the last cells here hold both the staged use and what a set holding this pass's own node does.
 #
 # ★★ THE SECOND WITNESS IS WHAT SHOWS IT IS ONE MECHANISM AND NOT A SPECIAL CASE. A ROOT relatum
 # refuses through the identical path, because nothing earlier minted it either. If the two
@@ -47,6 +45,57 @@ let
         inherit relata;
       }
     ];
+
+  hosts = [
+    "host:a"
+    "host:b"
+  ];
+  mint = {
+    head = "user:x";
+    relata = {
+      on = "host:a";
+    };
+    pos = [ "hired:x" ];
+    promote = "user";
+  };
+  hired = {
+    head = "hired:x";
+    relata = [ ];
+  };
+  audit = {
+    head = "edge:x-b";
+    relata = [
+      "user:x"
+      "host:b"
+    ];
+    label = "logs";
+  };
+  auditEdge = {
+    from = "user:x";
+    to = "host:b";
+    label = "logs";
+  };
+  pass1 = genProgram.model {
+    program = genProgram.program hosts [
+      mint
+      hired
+    ];
+    interpretation = [ ];
+    complete = false;
+    prior = null;
+  };
+  settled = hosts ++ builtins.filter (n: (pass1.resolve n).included) [ "user:x" ];
+  decls = [
+    mint
+    hired
+    audit
+  ];
+  pass2 = genProgram.model {
+    program = genProgram.program settled decls;
+    interpretation = [ ];
+    complete = true;
+    prior = pass1;
+  };
 in
 {
   flake.tests.staging = {
@@ -119,6 +168,54 @@ in
     test-a-relatum-does-not-enter-the-herbrand-base = {
       expr = (build [ "earlier:node" ]).atoms;
       expected = [ "promotes:earlier:node" ];
+    };
+
+    # ── ONE PASS AFTER THE OTHER: the next pass's set is read off the settled one ──
+    test-two-passes-the-second-relates-the-node-the-first-settled = {
+      expr = {
+        inherit settled;
+        inherit ((genProgram.ruleEdges pass2 decls)) reached;
+      };
+      expected = {
+        settled = [
+          "host:a"
+          "host:b"
+          "user:x"
+        ];
+        reached = [ auditEdge ];
+      };
+    };
+
+    test-control-over-the-earlier-set-alone-the-pass-is-refused = {
+      expr = genProgram.unresolvedRelata hosts decls;
+      expected = [ "user:x" ];
+    };
+
+    # ── A DOCUMENTED LIMIT: a set holding this pass's own node is answered ──
+    # `user:x` is added by hand and nothing derives it, so the edge is reached from a node the same
+    # pass does not promote. An honest later pass hands `program` arguments of the same shape, so
+    # the door has nothing to refuse on.
+    test-limit-a-set-holding-this-passes-own-node-is-answered = {
+      expr =
+        let
+          inFlight = [
+            mint
+            audit
+          ];
+          model = genProgram.model {
+            program = genProgram.program (hosts ++ [ "user:x" ]) inFlight;
+            interpretation = [ ];
+            complete = true;
+            prior = null;
+          };
+        in
+        {
+          inherit ((genProgram.ruleEdges model inFlight)) reached promoted;
+        };
+      expected = {
+        reached = [ auditEdge ];
+        promoted = [ ];
+      };
     };
 
     # A declaration relating nothing must SAY so: `relata` carries no default. At the door it is a
