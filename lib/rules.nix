@@ -69,8 +69,11 @@
 # interpretation changes the boundary's REPRESENTATION, not the pass schedule**, so that question is
 # inherited exactly as it stood.
 #
-# ★★ THE REFUSAL THAT FIRES IS THE UNRESOLVED-RELATUM ONE, AND NOT A CYCLE DETECTOR. A refusal
-# naming a cycle would need the door to know which identifiers this pass mints, and it is not told.
+# ★★ THE REFUSAL THAT FIRES IS THE UNRESOLVED-RELATUM ONE, AND NOT A CYCLE DETECTOR. ADR-0033:
+# "a same-pass reference CANNOT BE NAMED … there is no cycle check to run, because a stratum's
+# in-flight output is not nameable from inside it." This door checks membership in the set it is
+# given, and that the set is finished is the caller's duty. A refusal naming a cycle would need the
+# door to know which identifiers this pass mints, and it is not told.
 # What IS named is the identifier: resolution is identifier→identity against the set given, an
 # identifier missing from it refuses, and a ROOT relatum refuses by the identical path because
 # nothing earlier minted it either. ★ It is about RELATA — identifiers — and never about ATOMS;
@@ -339,7 +342,7 @@ let
       unnamed = builtins.filter (d: d ? __unnamedAbsence) declarations;
     in
     if unresolved != [ ] then
-      throw "gen-program: ${quoteAll unresolved} is not in the frozen set of relata that strictly earlier passes settled, so it does not resolve — a same-pass reference and a root relatum both reach this refusal by that one path, and neither is named as a cycle because a stratum's in-flight output is not nameable from inside it"
+      throw "gen-program: ${quoteAll unresolved} is not in the frozen set handed to this pass, so it does not resolve. A pass may name only relata that a strictly earlier pass has settled: hand it that pass's result as `frozen`, or move the rule into a later pass."
     else
       scope.mkProgram (map rule declarations)
       // (

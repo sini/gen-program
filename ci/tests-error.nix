@@ -56,7 +56,7 @@ let
 
   unresolvedRefusal =
     named:
-    "gen-program: ${named} is not in the frozen set of relata that strictly earlier passes settled, so it does not resolve — a same-pass reference and a root relatum both reach this refusal by that one path, and neither is named as a cycle because a stratum's in-flight output is not nameable from inside it";
+    "gen-program: ${named} is not in the frozen set handed to this pass, so it does not resolve. A pass may name only relata that a strictly earlier pass has settled: hand it that pass's result as `frozen`, or move the rule into a later pass.";
 
   # `root.` and `a :- root, not b`, growing: `b` is not derived at this pass.
   growingNegative = genProgram.model {

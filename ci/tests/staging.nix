@@ -1,10 +1,11 @@
 # ORACLE O4 — a relatum missing from the frozen set FAILS TO RESOLVE, and the refusal that fires is
 # the UNRESOLVED-RELATUM one.
 #
-# ★★ THE REFUSAL IS NOT A CYCLE DETECTOR. ADR-0016 ruling 7's path is resolution identifier→identity
-# against the frozen set, and a same-pass identifier is not in a set of STRICTLY EARLIER passes.
-# The door checks that membership and nothing else: that the set is finished is the caller's duty,
-# and the last cells here hold both the staged use and what a set holding this pass's own node does.
+# ★★ THE REFUSAL IS NOT A CYCLE DETECTOR. ADR-0033: "a same-pass reference CANNOT BE NAMED … there
+# is no cycle check to run, because a stratum's in-flight output is not nameable from inside it."
+# This door checks membership in the set it is given (ADR-0016 ruling 7: identifier→identity against
+# the frozen set), and that the set is finished is the caller's duty. The last cells here hold both
+# the staged use and what a set holding this pass's own node does.
 #
 # ★★ THE SECOND WITNESS IS WHAT SHOWS IT IS ONE MECHANISM AND NOT A SPECIAL CASE. A ROOT relatum
 # refuses through the identical path, because nothing earlier minted it either. If the two
