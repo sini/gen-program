@@ -318,6 +318,18 @@ in
         (asked (nested 2500) (nested 2500))
         (asked { a = throw "read"; } { a = 1; })
       ];
+    # A set with more members than the bound is not looked into: a member that cannot be read ends any walk that
+    # reads it, and no `tryEval` stops that. The first is a function, where the mint stops.
+    test-a-set-past-the-bound-is-not-read =
+      let
+        large = builtins.listToAttrs (
+          builtins.genList (i: {
+            name = "m${toString (10000 + i)}";
+            value = if i == 0 then plain 0 else { }.unread;
+          }) 5000
+        );
+      in
+      cell (twice "other took") (ask (two (_: "took") large large "one" // { inherit other; }));
     test-registered-functions-over-other-arguments = cell [ "3" "5" ] (
       pair applied (built "plus" { n = 2; }) (built "plus" { n = 4; })
     );

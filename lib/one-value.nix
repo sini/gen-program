@@ -18,6 +18,7 @@ let
     isFunction
     isList
     isString
+    length
     tryEval
     ;
   # What `v` is where it can be read, else `other`.
@@ -30,7 +31,8 @@ let
   isDerivation = v: (v.type or null) == "derivation" && v ? outPath;
 
   # What is left of `left` positions after a walk over `v`, 0 where they do not suffice or `v` is nested more
-  # than 256 deep, as one that holds itself is. A member that throws is one position.
+  # than 256 deep, as one that holds itself is. A member that throws is one position. Each member takes one, so
+  # where there are too many none is read.
   reach =
     depth: left: v:
     let
@@ -44,7 +46,7 @@ let
           [ ]
       );
     in
-    if left < 1 || depth > 256 then 0 else into members;
+    if left < 1 || depth > 256 || length members >= left - 1 then 0 else into members;
   bounded = v: reach 0 4096 v > 0;
 
   # `==` passes over a string's context and over an integer beside a float, and the mint follows it. Asked only
