@@ -220,6 +220,7 @@ let
   bridged = names: apps: builtins.deepSeq (idx.B names apps).declarations true;
   bridgeWho = "gen-program.instanceDeclarations";
   late = import ./tests/_fixtures/late-coordinates.nix { inherit genProgram T; };
+  closures = import ./tests/_fixtures/closures.nix { inherit genProgram prelude T; };
   bridgedLate =
     names: apps: builtins.deepSeq (genProgram.instanceDeclarations names apps).declarations true;
   lateNamed = suppliedFact: late.named // { inherit suppliedFact; };
@@ -285,9 +286,11 @@ in
         ""
       ];
     };
-    test-instance-declarations-refuses-a-door-output-with-no-identity = {
-      expr = bridged idx.local [ (idx.doorApp idx.twoOut) ];
-      expectedError.msg = exactly "${bridgeWho}: a 'member' firing of 'weld' at 'bolt:a' carries no identity (no `__mint`): a door's output is identified by the door's contract, and until it is, the firing is refused rather than keyed by position";
+    test-instance-declarations-refuses-a-closure-that-takes-an-unsourced-name = {
+      expr = bridged closures.late.named [
+        (closures.app closures.desk "pin" ({ desk, ... }: [ (closures.say "f") ]) // { sources = { }; })
+      ];
+      expectedError.msg = exactly "${bridgeWho}: a 'deliver' firing of 'pin' at 'p' has no identity (a coordinate this closure takes has no source identity, or its clause has none); give every read coordinate a source";
     };
     test-instance-declarations-refuses-an-unmintable-firing = {
       expr = bridged idx.local [ idx.unsourced ];
@@ -351,6 +354,10 @@ in
     test-model-refuses-an-unnamed-absence-at-a-further-pass = {
       expr = (late.staged late.names [ late.c1 late.c2 ] [ late.pin ]).trueAtoms;
       expectedError.msg = exactly "gen-program.model: 'f@p' came from an earlier pass, where a firing of 'pin' at 'p' rested on the absence of 'y', and no `suppliedFact` namer named that fact, so this pass cannot tell whether it still holds; pass `suppliedFact = { name, at }: { head; relata; }` to `instanceDeclarations` at every pass, or solve this pass's own firings with `prior = null`";
+    };
+    test-model-refuses-a-whole-context-closure-at-a-further-pass = {
+      expr = (closures.staged closures.late.named { pin = args: [ (closures.say "f") ]; }).trueAtoms;
+      expectedError.msg = exactly "gen-program.model: 'f@p' came from an earlier pass, where a closure of 'pin' at 'p' was handed its whole context: it rested on every name that context lacked, and nothing can name those, so this pass cannot tell whether it still holds; apply it once, in the last pass, name what it reads in its header, or solve this pass's own firings with `prior = null`";
     };
     test-instance-declarations-refuses-a-torn-context = {
       expr = bridgedLate late.named [

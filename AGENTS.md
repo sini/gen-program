@@ -264,7 +264,12 @@ never recovered by firing.
   whether supplying the coordinate could change it. It is read off one support and resolves nothing the
   firing did not: every item of an `all` that holds or an `any` that fails, otherwise the first item
   that decides, unless an item built from `has`, `not`, `all` and `any` decides whatever arrives; the
-  condition and the taken branch of an `if`; a `default`'s fallback where it was used. Context keys are an open world:
+  condition and the taken branch of an `if`; a `default`'s fallback where it was used. A declaration a
+  door returned without a `__mint` gets one: over the clause, the source (or absence) of every name in
+  the `reads` of its registration identifier, and its place in the returned list. Every such name the
+  context lacks is in `absent` as `true`; `reads = null`, or an identifier that is not `refId`'s encoding,
+  is the whole context, and the mint carries `whole = true`. Both reach a nested door clause's output,
+  and a declaration the door marked itself. Context keys are an open world:
   `groundInstances` does not inspect them, so an option placed in the context map
   (`{ thimble = "x"; sources = { … }; }`) is read as a coordinate named `sources`, never as the
   option, which is ignored, by design. Options go in the first argument:
@@ -284,7 +289,9 @@ never recovered by firing.
   namer, a declaration that rests on an absence carries `__unnamedAbsence`, `{ policy; at; coordinate; }`;
   `program` lists such rules as `unnamedAbsences` (absent when there are none), the record indexes them
   by rule key under the same name, and `model` refuses one that its `prior` already held, unless
-  another declaration of the pass states the same rule. The bridge writes no atom. `firings`
+  another declaration of the pass states the same rule. A closure's firing rests on every name of its
+  header that the context lacked; one handed its whole context (`reads = null` in its identifier) carries
+  `__unnamedAbsence` with `coordinate = null`, with the namer as well. The bridge writes no atom. `firings`
   maps each FIRING identity (`instance-firing` over the policy, `at` and the interpreter's firing
   mint) to its view `{ ctor; payload | target; kind?; policy; at; firing; head; }`; the output is in
   identity order. Only fired suppression defeats: the declared codomain is never read. Refused by
@@ -292,7 +299,7 @@ never recovered by firing.
   different bodies under one name; a head named both as a fact and as an abnormality; one head
   naming two different facts; one `at`
   whose context supplies a coordinate in one application and lacks it in another; a coordinate head
-  shared by two coordinates, a conclusion or an abnormality of the same pass; a firing with no `__mint` (a door's output) or an unmintable one; a
+  shared by two coordinates, a conclusion or an abnormality of the same pass; an unmintable firing; a
   constructor outside `ctorNames`; a non-string head; a namer result carrying a field outside its
   closed set; a missing field. A `forEach` firing's identity carries its item's name under a keyed
   `over`; under a list it carries the index, moves with the order of `over`, and is not a semantic

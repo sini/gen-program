@@ -543,7 +543,8 @@ in
       };
     };
 
-    # The refusals, as booleans (their messages are on the error plane).
+    # The refusals, as booleans (their messages are on the error plane). The fifth is no collision: a
+    # door's two outputs have an identity each.
     test-every-collision-is-refused = {
       expr = map refuses [
         (B local [
@@ -572,7 +573,7 @@ in
         true
         true
         true
-        true
+        false
         true
         true
         true

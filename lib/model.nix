@@ -400,7 +400,12 @@ let
           k = builtins.head stale;
           a = carried.${k};
         in
-        throw "gen-program.model: '${prior.rules.${k}.head}' came from an earlier pass, where a firing of '${a.policy}' at '${a.at}' rested on the absence of '${a.coordinate}', and no `suppliedFact` namer named that fact, so this pass cannot tell whether it still holds; pass `suppliedFact = { name, at }: { head; relata; }` to `instanceDeclarations` at every pass, or solve this pass's own firings with `prior = null`"
+        throw (
+          if a.coordinate == null then
+            "gen-program.model: '${prior.rules.${k}.head}' came from an earlier pass, where a closure of '${a.policy}' at '${a.at}' was handed its whole context: it rested on every name that context lacked, and nothing can name those, so this pass cannot tell whether it still holds; apply it once, in the last pass, name what it reads in its header, or solve this pass's own firings with `prior = null`"
+          else
+            "gen-program.model: '${prior.rules.${k}.head}' came from an earlier pass, where a firing of '${a.policy}' at '${a.at}' rested on the absence of '${a.coordinate}', and no `suppliedFact` namer named that fact, so this pass cannot tell whether it still holds; pass `suppliedFact = { name, at }: { head; relata; }` to `instanceDeclarations` at every pass, or solve this pass's own firings with `prior = null`"
+        )
       else
         result
     );

@@ -405,8 +405,24 @@ every pass, since a pass without it states no arrival and an earlier conclusion 
 every application at that `at` is applied again in the pass, since an earlier firing that read the
 coordinate as absent is withdrawn and only a new firing can restate its conclusion; a supplied
 coordinate keeps its value; and coordinate heads are kept apart from every other atom, by a prefix for example, since a clash is seen
-only with something that fired in the same pass. An absence that only a closure behind a door
-tests is not seen, because the closure's reads are not terms.
+only with something that fired in the same pass.
+
+**A closure behind a door rests on what its header names.** Nobody sees into a closure, so its
+registration identifier (`refId`'s `reads`) says what it read. Every name of its header that the context
+lacked, `x` in `{ desk, x ? null, ... }:`, counts as rested on, whatever the body did with it, and so does
+what an outer closure lacked, for a closure in the list it returned. Every name it was given needs a
+source, or the firing is refused as unmintable. A closure with no such names, `args:` or `{ ... }:`, was
+handed its whole context and rests on every name that context lacked. Nothing can list those, so its
+declaration is good for one pass, with `suppliedFact` as well: at a further pass `model` refuses it by
+name. Apply such a closure once, in the last pass, or name what it reads. The same holds where the
+identifier is not `refId`'s encoding and so does not say.
+
+A closure's declaration is identified by the closure's clause, the source or the absence of every name it
+read, and its place in the list the closure returned. Two equal declarations in one list are two firings.
+A list that changes with a name the closure reads gives other identities, because the name's source is in
+each, and a name the context lacks counts as absent there even where a source is stated for it. Reordering
+the list renames its firings and decides nothing. A declaration that the door marked with a `__mint` of
+its own keeps that identity, and rests on the header all the same.
 
 ```nix
 r = instanceDeclarations {
@@ -422,7 +438,7 @@ r = instanceDeclarations {
 
 A firing's identity is minted over the interpreter's firing identity, the policy and `at`; a
 fact's identity is the caller's head, and two firings naming one head are two supports of one
-fact. No list position is an identity. A `forEach` over a keyed attrset identifies each item by
+fact. The order of applications and clauses is in no identity. A `forEach` over a keyed attrset identifies each item by
 its name; over a list, a firing carries its item's index as provenance only, so it moves with the
 order of `over`, and a list iteration that emits `deliver` is refused by name. What the bridge does not construct is a
 delivered occurrence: a `deliver` firing lowers to whether it holds, never to where its content

@@ -17,7 +17,8 @@
 # Three identities stay apart: the FACT is the caller's head (two firings naming one head are two
 # supports of it), the FIRING is minted here over the interpreter's firing mint plus the policy and
 # the context identifier, and the OCCURRENCE (one delivered contribution at one receiver) is not
-# constructed here. No list position is an identity: the output is in firing-identity order. A
+# constructed here. The order of applications and clauses is in no identity: the output is in
+# firing-identity order. A declaration a closure returned is told apart by its place in that list. A
 # `forEach` item is identified by the interpreter: under a keyed `over` by its name, a semantic
 # identity; under a list `over` by its index, provenance only, so such a firing's identity moves with
 # the order of `over`, and a delivering list iteration is refused by name before it reaches here.
@@ -78,12 +79,10 @@ let
   firingId =
     app: d:
     let
-      m = d.__mint or null;
+      m = d.__mint;
     in
     if !(elem d.ctor ctorNames) then
       throw "${who}: a firing of '${app.body.name}' at '${app.at}' carries the constructor '${toString d.ctor}', which is not one of ${toString ctorNames}; it is refused, never dropped"
-    else if m == null then
-      throw "${who}: a '${d.ctor}' firing of '${app.body.name}' at '${app.at}' carries no identity (no `__mint`): a door's output is identified by the door's contract, and until it is, the firing is refused rather than keyed by position"
     else if !(m ? minted) then
       throw "${who}: a '${d.ctor}' firing of '${app.body.name}' at '${app.at}' has no identity (${m.unmintable or "unmintable"}); give every read coordinate a source"
     else
@@ -166,7 +165,7 @@ let
           in
           {
             inherit id x;
-            absent = d.__mint.absent or { };
+            mint = d.__mint;
             view = (removeAttrs d [ "__mint" ]) // {
               policy = x.app.body.name;
               inherit (x.app) at;
@@ -201,11 +200,12 @@ let
           throw "${who}: the `suppliedFact` namer returned a ${builtins.typeOf c.head} head for '${name}' at '${at}'; an atom is a string the caller names";
       whenOf =
         f:
-        if f.absent == { } || !hasCoordinate then
+        if (f.mint.absent or { }) == { } || !hasCoordinate then
           f.x.guard
         else
           tm.all (
-            [ f.x.guard ] ++ map (n: tm.not (tm.has (coordinate n f.view.at).head)) (attrNames f.absent)
+            [ f.x.guard ]
+            ++ map (n: tm.not (tm.has (coordinate n f.view.at).head)) (attrNames (f.mint.absent or { }))
           );
       # Every coordinate this pass names, grouped by its atom; within a group the supplied ones first.
       namedCoordinates =
@@ -219,7 +219,7 @@ let
           [ ]
         else
           concatMap (x: namedCoordinates true x.app.at (attrNames x.app.context)) fired
-          ++ concatMap (f: namedCoordinates false f.view.at (attrNames f.absent)) (
+          ++ concatMap (f: namedCoordinates false f.view.at (attrNames (f.mint.absent or { }))) (
             builtins.attrValues firings
           )
       );
@@ -253,13 +253,23 @@ let
         ) ids;
       # Without the namer the absence is not in the program: the answer is right for this pass, and
       # nothing could withdraw it at a later one. So the declaration carries what it rests on, and
-      # `model` refuses it once it reaches a further pass.
+      # `model` refuses it once it reaches a further pass. A closure that was handed its whole context
+      # rests on every name that context lacked: no atom names those, so its declaration carries
+      # `coordinate = null`, with the namer as well.
       unnamed =
         f:
         let
-          resting = if hasCoordinate then [ ] else filter (n: f.absent.${n}) (attrNames f.absent);
+          resting =
+            if hasCoordinate then [ ] else filter (n: f.mint.absent.${n}) (attrNames (f.mint.absent or { }));
         in
-        if resting == [ ] then
+        if f.mint.whole or false then
+          {
+            __unnamedAbsence = {
+              inherit (f.view) policy at;
+              coordinate = null;
+            };
+          }
+        else if resting == [ ] then
           { }
         else
           {

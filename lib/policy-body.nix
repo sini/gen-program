@@ -1046,13 +1046,73 @@ let
             )
           ];
 
+      # A door clause fires under `outer`, what the closures it came through rest on: `absent` as in a
+      # firing's mint, `whole` where one of them was handed its whole context, `unsourced` where one took
+      # a coordinate without a source. What a closure did with a name its context lacked cannot be seen,
+      # so each such name of its header counts as rested on.
       fireDoor =
         env: scope: outer: c:
         let
           condition = c.when or term.always;
-          absent = joinAbsent outer (
-            absentOf env (prelude.unique (readCtxHeads condition ++ readCtxHeads c.body)) condition c.body
+          # Nobody sees into a closure, so its registration identifier says what it read: the names of its
+          # header, optional ones among them, or `null` for one that is handed its whole context. The JSON of
+          # that field is decoded only where it matched, so no identifier a door answers can abort here; one
+          # that is not `refId`'s encoding, or is longer than gen-rules' door decodes, says nothing and is
+          # read as `null`. The quotes inside a string of the identifier are escaped and a source is a string,
+          # so `"reads":` before a list or `null` stands there once.
+          header =
+            let
+              inherit (c.body) id;
+              name = "\"([^\\\\\"[:cntrl:]]|\\\\([\"\\\\/bfnrt]|u00[01][0-9a-f]))*\"";
+              found =
+                if builtins.stringLength id > 8192 then
+                  null
+                else
+                  builtins.match "[{]\"(declared|nested)\":[{](.*,)?\"reads\":(null|\\[(${name}(,${name})*)?]).*" id;
+            in
+            if found == null then null else builtins.fromJSON (builtins.elemAt found 2);
+          rule = digest c;
+          # The source of each name read. A name the context lacks enters as absent even where a source is
+          # stated for it: the list the closure returns, and so what stands at a place in it, may hang on that.
+          sources = prelude.genAttrs (
+            readCtxHeads condition ++ (if header == null then attrNames env.context else header)
+          ) (n: if env.context ? ${n} then env.sources.${n} or null else { absent = true; });
+          rests = {
+            absent =
+              joinAbsent (outer.absent or { }) (
+                absentOf env (prelude.unique (readCtxHeads condition ++ readCtxHeads c.body)) condition c.body
+              )
+              // prelude.genAttrs (filter (n: !(env.context ? ${n})) (if header == null then [ ] else header)) (
+                _: true
+              );
+            whole = header == null || outer.whole or false;
+            unsourced = elem null (attrValues sources) || outer.unsourced or false;
+          };
+          # One application of the closure, minted once however many declarations it returned.
+          application = hashIdentity "rule-application" [ "rule" "sources" ] (
+            l:
+            {
+              inherit rule sources;
+            }
+            .${l}
           );
+          # A declaration a closure returned is told apart by its place in the returned list: the sources
+          # above fix that list, and the author has no key to give for it, as `forEach` has for a delivery.
+          mintAt =
+            i:
+            if rests.unsourced || rule == null then
+              { unmintable = "a coordinate this closure takes has no source identity, or its clause has none"; }
+            else
+              {
+                minted = hashIdentity "rule-firing" [ "application" "position" ] (
+                  l:
+                  {
+                    inherit application;
+                    position = i;
+                  }
+                  .${l}
+                );
+              };
           cond = res env condition;
           r = res env c.body;
         in
@@ -1067,20 +1127,31 @@ let
             scope' = scope // (r.scope or { });
             env' = envOf env.context env.declared env.sources scope';
           in
-          collect (map (fireOutput env' scope' absent) r.output);
+          collect (prelude.imap0 (i: fireOutput env' scope' rests (mintAt i)) r.output);
 
       # The door's output is data: fired declarations, and nested door clauses. A nested door clause
       # passes the same walk as a written one, under the body's one `D`, before it fires under the
-      # environment extended with the scope the door returned (design Section 3 (f), G5).
+      # environment extended with the scope the door returned (design Section 3 (f), G5). A declaration
+      # the door marked itself keeps its identity; any other gets `mint`, and both rest on what the
+      # closure rested on.
       fireOutput =
-        env: scope: absent: o:
+        env: scope: rests: mint: o:
         if isAttrs o && o ? body && !(o ? ctor) then
           let
             w = walkDoor env.declared o;
           in
-          if isRefusal w then w else fireDoor env scope absent w
-        else if absent != { } && isAttrs o && o ? __mint then
-          [ (o // { __mint = withAbsent absent o.__mint; }) ]
+          if isRefusal w then w else fireDoor env scope rests w
+        else if isAttrs o && o ? ctor then
+          [
+            (
+              o
+              // {
+                __mint =
+                  withAbsent rests.absent (if isAttrs (o.__mint or null) then o.__mint else mint)
+                  // (if rests.whole then { whole = true; } else { });
+              }
+            )
+          ]
         else
           [ o ];
 

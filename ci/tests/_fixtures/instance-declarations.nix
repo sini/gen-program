@@ -240,7 +240,7 @@ rec {
     when = has "bolt:a";
   };
 
-  # A door clause whose output carries no `__mint`, and one carrying a sixth constructor.
+  # A door clause whose door answers any output, two declarations or one of a sixth constructor.
   doorBody = gp.body {
     name = "weld";
     declared = null;
