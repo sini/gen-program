@@ -36,6 +36,7 @@ let
     foldl'
     groupBy
     head
+    length
     listToAttrs
     mapAttrs
     toJSON
@@ -51,7 +52,7 @@ let
         apps = { };
         waiting = { };
         rows = null;
-        ways = { };
+        ways = null;
         supply = { };
         count = 0;
         leaning = [ ];
@@ -61,17 +62,42 @@ let
       throw "${who}: `prior` is null or the result of an earlier call with the same `supplies`"
     else
       prior.__views;
-  # `items` carry `at` and `n`; each group is joined to what `old` holds there.
+  # A map that gains a few names a call. `//` copies a whole set, on Lix each time, so the names stand in layers,
+  # the newest first, and a layer takes in the next as long as that is no larger: a name is copied once for
+  # each doubling.
+  add =
+    map: size: new:
+    if map != null && map.size <= size then
+      add map.rest (map.size + size) (map.names // new)
+    else
+      {
+        inherit size;
+        names = new;
+        rest = map;
+      };
+  look =
+    map: n:
+    if map == null then
+      null
+    else if map.names ? ${n} then
+      map.names.${n}
+    else
+      look map.rest n;
+  whole = map: if map == null then { } else whole map.rest // map.names;
+  find = maps: at: look (maps.${at} or null);
+  # `items` carry `at` and `n`; each group is joined to what `old` holds there, or to null.
   into =
     old: join: items:
     old
     // mapAttrs (
       at: here:
       let
-        there = old.${at} or { };
+        there = old.${at} or null;
+        names = groupBy (i: i.n) here;
       in
-      there // mapAttrs (n: join (there.${n} or [ ])) (groupBy (i: i.n) here)
+      add there (length (attrNames names)) (mapAttrs (n: join (look there n)) names)
     ) (groupBy (i: i.at) items);
+  orNone = xs: if xs == null then [ ] else xs;
   byKey =
     key: xs:
     listToAttrs (
@@ -113,7 +139,7 @@ let
       acc: n:
       let
         stands = filter (e: foreign node.x e.givers != [ ]);
-        here = stands (inOrder ((was.supply.${node.x.app.at} or { }).${n} or unknown).entries);
+        here = stands (inOrder (nameOf was.supply node.x.app.at n).entries);
         new = filter (e: all (g: g.round == was.round) (foreign node.x e.givers)) (
           stands ((was.news.${node.x.app.at} or { }).${n} or [ ])
         );
@@ -198,7 +224,7 @@ let
         ]
       )
       (
-        concatMap (at: concatMap (n: (was.waiting.${at} or { }).${n} or [ ]) (attrNames was.news.${at})) (
+        concatMap (at: concatMap (n: orNone (find was.waiting at n)) (attrNames was.news.${at})) (
           attrNames was.news
         )
       )
@@ -209,7 +235,7 @@ let
   );
   views = grown.wrong;
   refused = filter (v: v.fired.refusal != null) views;
-  waiting = into was.waiting (old: here: old ++ map (i: i.node) here) (
+  waiting = into was.waiting (old: here: orNone old ++ map (i: i.node) here) (
     concatMap (
       node:
       map (n: {
@@ -245,13 +271,13 @@ let
     )
   );
   byFiring = groupBy (r: r.id) fired;
-  again = filter (id: was.ways ? ${id}) (attrNames byFiring);
+  again = filter (id: look was.ways id != null) (attrNames byFiring);
   # Each firing's ways to come about: the entries that were taken, one list for each view it fired in.
-  ways =
-    was.ways
-    // mapAttrs (
-      id: rs: (was.ways.${id} or [ ]) ++ map (r: map (e: e.tag) (attrValues (taken r.x.picks))) rs
-    ) byFiring;
+  ways = add was.ways (length (attrNames byFiring)) (
+    mapAttrs (
+      id: rs: orNone (look was.ways id) ++ map (r: map (e: e.tag) (attrValues (taken r.x.picks))) rs
+    ) byFiring
+  );
   givers = prelude.imap0 (i: g: g // { rank = was.count + i; }) (
     concatMap (
       r:
@@ -297,14 +323,20 @@ let
   # only once a second giver comes; `origins` from an origin to the entry that has it from elsewhere; of the last
   # call the entries that got a giver, `landed`, and the givers that leant.
   unknown = {
-    entries = { };
-    index = { };
+    entries = null;
+    index = null;
     origins = { };
     round = 0;
     landed = { };
     leant = [ ];
   };
-  inOrder = entries: builtins.sort (a: b: a.rank < b.rank) (attrValues entries);
+  nameOf =
+    supply: at: n:
+    let
+      name = find supply at n;
+    in
+    if name == null then unknown else name;
+  inOrder = entries: builtins.sort (a: b: a.rank < b.rank) (attrValues (whole entries));
   # Whether `g` can hold only if the entry `on` does: with `on` taken out, no way leads to it. The ways are
   # rules without a negation, so what can come about is their least model.
   rests =
@@ -315,29 +347,28 @@ let
         if e.tag == on then
           [ ]
         else
-          concatMap (h: map (pos: scope.mkRule { inherit pos; } e.tag) ways.${h.id}) e.givers
-      ) (concatMap (r: attrValues r.entries) (attrValues (supply.${g.at} or { })));
+          concatMap (h: map (pos: scope.mkRule { inherit pos; } e.tag) (look ways h.id)) e.givers
+      ) (concatMap (name: attrValues (whole name.entries)) (attrValues (whole (supply.${g.at} or null))));
       possible = (scope.leastModel { } (scope.mkProgram rules)).derived;
     in
-    !(any (all (t: possible ? ${t})) ways.${g.id});
+    !(any (all (t: possible ? ${t})) (look ways g.id));
   # The entry that `g` joins, else one of its own. An entry stays once it is there, so a tag always names one.
   place =
     supply: name: g:
     let
-      inherit (name) entries;
-      origin = if entries ? ${g.origin} then g.origin else name.origins.${g.origin} or null;
-      alone = entries == { };
-      peers = if alone then [ ] else name.index.${g.evidence.key} or [ ];
-      same = filter (t: values.proved entries.${t} g) peers;
-      equal = filter (t: values.alike g entries.${t}) peers;
+      entry = look name.entries;
+      origin = if entry g.origin != null then g.origin else name.origins.${g.origin} or null;
+      peers = if name.entries == null then [ ] else orNone (look name.index g.evidence.key);
+      same = filter (t: values.proved (entry t) g) peers;
+      equal = filter (t: values.alike g (entry t)) peers;
       lean = filter (rests supply g) equal;
       join =
         tag: g:
         name
         // {
-          entries = entries // {
-            ${tag} = entries.${tag} // {
-              givers = entries.${tag}.givers ++ [ g ];
+          entries = add name.entries 1 {
+            ${tag} = entry tag // {
+              givers = (entry tag).givers ++ [ g ];
             };
           };
           landed = name.landed // {
@@ -355,14 +386,14 @@ let
     else
       name
       // {
-        entries = entries // {
+        entries = add name.entries 1 {
           ${g.tag} = g // {
             givers = [ g ];
             # The entries before it that `==` holds equal: a reader is handed the first that holds.
             before = equal;
           };
         };
-        index = name.index // {
+        index = add name.index 1 {
           ${g.evidence.key} = peers ++ [ g.tag ];
         };
         origins = if g.origin == g.tag then name.origins else name.origins // { ${g.origin} = g.tag; };
@@ -379,7 +410,7 @@ let
       placed = into supply (
         old:
         let
-          name = if old == [ ] then unknown else old;
+          name = if old == null then unknown else old;
         in
         foldl' (place supply) (
           name
@@ -390,26 +421,27 @@ let
           }
         )
       ) gs;
-      touched = into { } (_: _: null) gs;
       leant =
         leaning
-        ++ concatMap (at: concatMap (n: placed.${at}.${n}.leant) (attrNames touched.${at})) (
-          attrNames touched
-        );
+        ++ concatMap (
+          here: concatMap (n: (find placed (head here).at n).leant) (attrNames (groupBy (g: g.n) here))
+        ) (attrValues (groupBy (g: g.at) gs));
       parted = builtins.partition (g: rests placed g g.on) leant;
       without =
         name: wrong:
         name
         // {
-          entries =
-            name.entries
-            // mapAttrs (
-              tag: gone:
-              name.entries.${tag}
-              // {
-                givers = filter (g: !(any (w: w.tag == g.tag) gone)) name.entries.${tag}.givers;
-              }
-            ) (groupBy (w: w.on) wrong);
+          entries = foldl' (
+            entries: w:
+            let
+              e = look entries w.on;
+            in
+            add entries 1 {
+              ${w.on} = e // {
+                givers = filter (g: g.tag != w.tag) e.givers;
+              };
+            }
+          ) name.entries wrong;
         };
     in
     if parted.wrong == [ ] then
@@ -419,23 +451,22 @@ let
       }
     else
       let
-        next =
-          settle (into placed without parted.wrong) parted.right (count + builtins.length parted.wrong)
-            (
-              prelude.imap0 (
-                i: g:
-                removeAttrs g [ "on" ]
-                // {
-                  round = was.round + 1;
-                  rank = count + i;
-                }
-              ) parted.wrong
-            );
+        next = settle (into placed without parted.wrong) parted.right (count + length parted.wrong) (
+          prelude.imap0 (
+            i: g:
+            removeAttrs g [ "on" ]
+            // {
+              round = was.round + 1;
+              rank = count + i;
+            }
+          ) parted.wrong
+        );
       in
       next // { moved = parted.wrong ++ next.moved; };
-  settled = settle was.supply was.leaning (was.count + builtins.length givers) givers;
+  settled = settle was.supply was.leaning (was.count + length givers) givers;
   supply = settled.placed;
-  listed = mapAttrs (_: mapAttrs (_: name: inOrder name.entries)) supply;
+  known = mapAttrs (_: names: whole names) supply;
+  listed = mapAttrs (_: mapAttrs (_: name: inOrder name.entries)) known;
 
   # ── the conditions, over all that is given now ──
   headsOf = gs: prelude.unique (map (g: bridge.headOf g.view) gs);
@@ -450,16 +481,17 @@ let
       valueOf =
         n: tag:
         let
-          e = supply.${x.app.at}.${n}.entries.${tag};
+          e = look known.${x.app.at}.${n}.entries tag;
         in
         map (
           h:
-          [ (tm.has h) ] ++ none (concatMap (b: theirs supply.${x.app.at}.${n}.entries.${b}.givers) e.before)
+          [ (tm.has h) ]
+          ++ none (concatMap (b: theirs (look known.${x.app.at}.${n}.entries b).givers) e.before)
         ) (headsOf (theirs e.givers));
       # Built once for each name of the header; none for a name that the body does not read.
       read = prelude.genAttrs x.reads (n: {
         base = baseOf n;
-        value = mapAttrs (tag: _: valueOf n tag) supply.${x.app.at}.${n}.entries;
+        value = mapAttrs (tag: _: valueOf n tag) (whole known.${x.app.at}.${n}.entries);
       });
       base = n: read.${n}.base or (baseOf n);
       value = n: tag: read.${n}.value.${tag} or (valueOf n tag);
@@ -513,10 +545,7 @@ let
   # context was handed it.
   broughtBy =
     x:
-    if x.whole then
-      removeAttrs x.app.context (attrNames (supply.${x.app.at} or { }))
-    else
-      x.app.context;
+    if x.whole then removeAttrs x.app.context (attrNames (known.${x.app.at} or { })) else x.app.context;
   given = mapAttrs (
     at: here:
     removeAttrs here (
@@ -613,14 +642,14 @@ else
       inherit (settled) count;
       # The entries that got a giver, by name: whoever reads the name is looked at again.
       news = mapAttrs (
-        at:
+        at: here:
         mapAttrs (
           n: _:
           let
-            name = supply.${at}.${n};
+            name = find supply at n;
           in
-          map (t: name.entries.${t}) (attrNames name.landed)
-        )
-      ) (into { } (_: _: null) (givers ++ settled.moved));
+          map (look name.entries) (attrNames name.landed)
+        ) (groupBy (g: g.n) here)
+      ) (groupBy (g: g.at) (givers ++ settled.moved));
     };
   }
