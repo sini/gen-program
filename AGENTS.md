@@ -274,9 +274,13 @@ never recovered by firing.
   (`{ thimble = "x"; sources = { … }; }`) is read as a coordinate named `sources`, never as the
   option, which is ignored, by design. Options go in the first argument:
   `groundInstances { sources = { … }; } context body`.
-- **`instanceDeclarations`** — `instanceDeclarations { fact; abnormal; suppliedFact ?; } applications` →
+- **`instanceDeclarations`** — `instanceDeclarations { fact; abnormal; suppliedFact ?; supplies ?; prior ?; } applications` →
   `{ declarations; firings; }`, or the interpreter's tagged refusal returned unchanged. A door with
-  the required pair `fact` and `abnormal` and the optional `suppliedFact`, configuration first. Each application
+  the required pair `fact` and `abnormal` and the optional `suppliedFact`, configuration first.
+  With `supplies`, a list of member kinds, a fired member of such a kind gives its payload's names to the
+  bodies at the same `at`; each body is fired once for each view of the names it reads, and the result has
+  `settled` and `supplied` as well. Call again with it as `prior` (`null` at first) until `settled`;
+  `declarations` refuses by name before. Each application
   `{ body; context; at; when; sources ? { }; door ? null; }` (closed; `at` a context identifier
   string, `when` a literal-tier term) is fired through `groundInstances`, and each firing lowers to
   a declaration `program` takes: a `member`, `deliver`, `edge` or `realize` firing to the caller's

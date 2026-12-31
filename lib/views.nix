@@ -111,15 +111,18 @@ let
     (foldl' (
       acc: n:
       let
-        here = filter (e: foreign node.x e.givers != [ ]) (
-          (was.supply.${node.x.app.at} or { }).${n} or [ ]
+        stands = filter (e: foreign node.x e.givers != [ ]);
+        here = stands ((was.supply.${node.x.app.at} or { }).${n} or [ ]);
+        new = filter (e: all (g: g.round == was.round) (foreign node.x e.givers)) (
+          stands ((was.news.${node.x.app.at} or { }).${n} or [ ])
         );
-        parted = builtins.partition (e: all (g: g.round == was.round) (foreign node.x e.givers)) here;
-        cross = picks: es: if es == [ ] then [ ] else concatMap (p: map (e: p // { ${n} = e; }) es) picks;
+        cross =
+          picks: es:
+          if picks == [ ] || es == [ ] then [ ] else concatMap (p: map (e: p // { ${n} = e; }) es) picks;
       in
       {
-        old = cross acc.old ([ null ] ++ parted.wrong);
-        new = cross acc.new ([ null ] ++ here) ++ cross acc.old parted.right;
+        old = cross acc.old ([ null ] ++ filter (e: !(any (o: o.tag == e.tag) new)) here);
+        new = cross acc.new ([ null ] ++ here) ++ cross acc.old new;
       }
     ) start node.names).new;
   every =
@@ -268,7 +271,6 @@ let
         value = view.payload.${n};
         evidence = values.evidenceOf value;
         origin = originOf n;
-        apart = [ ];
       }) (attrNames r.view.payload)
     else
       [ ]
@@ -296,8 +298,20 @@ let
     let
       same = filter (e: e.origin == g.origin || values.proved e g) entries;
       equal = filter (values.alike g) entries;
-      lean = filter (e: !(elem e.tag g.apart) && rests supply g e) equal;
-      join = tag: g: map (e: if e.tag == tag then e // { givers = e.givers ++ [ g ]; } else e) entries;
+      lean = filter (rests supply g) equal;
+      join =
+        tag: g:
+        map (
+          e:
+          if e.tag == tag then
+            e
+            // {
+              inherit (g) round;
+              givers = e.givers ++ [ g ];
+            }
+          else
+            e
+        ) entries;
     in
     if entries != [ ] && same != [ ] then
       join (head same).tag g
@@ -316,6 +330,7 @@ let
         )
       ];
   # `gs` in their places. A giver that leant on an entry, and can hold without it after all, is placed again.
+  # The one with the shortest such way needs none of the others for it, so each round settles one for good.
   settle =
     supply: leaning: gs:
     let
@@ -323,7 +338,10 @@ let
       leant =
         leaning
         ++ concatMap (
-          g: concatMap (e: filter (o: o.tag == g.tag && o ? on) e.givers) placed.${g.at}.${g.n}
+          g:
+          concatMap (
+            e: if e.round != g.round then [ ] else filter (o: o.tag == g.tag && o ? on) e.givers
+          ) placed.${g.at}.${g.n}
         ) gs;
       parted = builtins.partition (g: rests placed g g.on) leant;
       isWrong = g: any (w: w.tag == g.tag) parted.wrong;
@@ -346,7 +364,6 @@ let
                 g:
                 removeAttrs g [ "on" ]
                 // {
-                  apart = g.apart ++ [ g.on.tag ];
                   round = was.round + 1;
                 }
               ) parted.wrong
@@ -484,7 +501,10 @@ let
     };
   };
 in
-if refused != [ ] then
+# A refusal is handed back as it is, also to a caller who goes on calling.
+if prior.refused or false then
+  prior
+else if refused != [ ] then
   (head refused).fired.refusal // { settled = false; }
 else
   builtins.seq (added == [ ] || bridge.apart (attrValues was.apps ++ added)) {
@@ -524,7 +544,10 @@ else
         ;
       round = was.round + 1;
       leaning = settled.leant;
-      # The names whose readers are looked at again.
-      news = mapAttrs (_: groupBy (g: g.n)) (groupBy (g: g.at) (givers ++ settled.moved));
+      # The entries that got a giver, by name: whoever reads the name is looked at again.
+      news = mapAttrs (
+        at: here:
+        mapAttrs (n: _: filter (e: e.round == was.round + 1) supply.${at}.${n}) (groupBy (g: g.n) here)
+      ) (groupBy (g: g.at) (givers ++ settled.moved));
     };
   }

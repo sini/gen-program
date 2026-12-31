@@ -24,6 +24,10 @@
 # the order of `over`, and a delivering list iteration is refused by name before it reaches here.
 #
 # Only fired `suppress` records produce abnormality rules; a declared codomain is never read.
+#
+# With `supplies`, the kinds of member whose payloads give names to the bodies at the same `at`, a body is
+# fired once for each view of those names, over several calls (`prior`, `settled`, `supplied`): `views.nix`.
+# What it fired comes back here, so one place writes declarations and checks heads.
 {
   prelude,
   T,

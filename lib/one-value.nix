@@ -93,8 +93,12 @@ let
       left - 1;
   alike =
     a: b:
-    holds (!(isFunction a.value || isFunction b.value) && [ a.value ] == [ b.value ])
-    && !(holds (straddle 4096 a.value b.value == -1));
+    # Two digests answer for `==`, which the mint follows.
+    if a.evidence != null && b.evidence != null && a.evidence != "marked" then
+      a.evidence == b.evidence
+    else
+      holds (!(isFunction a.value || isFunction b.value) && [ a.value ] == [ b.value ])
+      && !(holds (straddle 4096 a.value b.value == -1));
 in
 {
   inherit evidenceOf proved alike;

@@ -234,6 +234,23 @@ in
       inherit other;
     });
 
+    # The value a body gives gets another giver calls later: from then on the body can take it.
+    test-a-value-that-gets-another-giver-is-looked-at-again = cell [ "none" "got" ] (ask {
+      a =
+        {
+          desk,
+          x ? null,
+          ...
+        }:
+        [
+          (give { x = "v"; })
+          (say (if x == null then "none" else "got"))
+        ];
+      c = gave { h = 0; };
+      late = { h, ... }: [ (give { x = "v"; }) ];
+      no = { desk, ... }: [ (strike "late") ];
+    });
+
     # ── one value or two: [ the second struck; the first struck ] ──
     test-derivations-with-one-out-path = cell [ "1" "2" ] (pair (x: toString x.prio) (drv 1) (drv 2));
     test-a-strings-context = cell [ "with" "without" ] (pair textOf withContext bare);
@@ -300,6 +317,17 @@ in
             { }
           ]
         );
+
+    # A term that hands on a part of what it read gives another value.
+    test-a-part-of-a-value-is-not-the-value = cell (twice "int set") (ask {
+      s = gave {
+        x = {
+          a = 5;
+        };
+      };
+      p = [ (gives (t.has "x") { x = t.readCtx "x" [ "a" ]; }) ];
+      r = { x, ... }: [ (say (builtins.typeOf x)) ];
+    });
 
     # ── a value handed round ──
     test-what-is-handed-round-settles =
@@ -553,6 +581,86 @@ in
           };
         };
 
+    # Two givers of one value open one view, and two of unequal ones two.
+    test-givers-of-one-value-open-one-view =
+      let
+        fired =
+          x: y:
+          builtins.length (
+            builtins.filter (f: f.view.policy == "r")
+              (v.settle 24 v.names null (
+                v.apps { } {
+                  a = gave { inherit x; };
+                  b = gave { x = y; };
+                  r =
+                    {
+                      desk,
+                      x ? null,
+                      ...
+                    }:
+                    [ (say (if x == null then "nobody" else "some")) ];
+                }
+              )).__views.rows
+          );
+      in
+      cell
+        [
+          2
+          2
+          3
+        ]
+        [
+          (fired { a = 1; } { a = 1; })
+          (fired (built "plus" { n = 1; }) (built "plus" { n = 1; }))
+          (fired { a = 1; } { a = 2; })
+        ];
+    # Only a member of a kind that `supplies` names gives a name.
+    test-a-member-of-another-kind-gives-no-name = cell (twice "nobody") (ask {
+      a = { desk, ... }: [ (give { x = "v"; } // { kind = "other"; }) ];
+      inherit reader;
+    });
+    # An iteration's `item` is its own, also where the context has a name `item`.
+    test-an-iterations-item-is-not-the-contexts = cell (twice "1 2") (
+      askWith
+        {
+          context = {
+            desk = "d";
+            item = 7;
+          };
+        }
+        {
+          a = [
+            {
+              over = t.lit {
+                one = 1;
+                two = 2;
+              };
+              emit = [ (give { x = t.readCtx "item" [ ]; }) ];
+            }
+          ];
+          r = { x, ... }: [ (say (toString x)) ];
+        }
+    );
+    # What is open about a given `item` says nothing of an iteration.
+    test-an-iteration-does-not-hang-on-a-given-item = cell [ "o | 1" "1 o" ] (ask {
+      a = gave { item = 1; };
+      no = { item, ... }: [ (strike "a") ];
+      l = [
+        {
+          over = t.lit { one = "o"; };
+          emit = [ (say (t.readCtx "item" [ ])) ];
+        }
+      ];
+      r = { item, ... }: [ (say (toString item)) ];
+    });
+    # The declarations stand in the order of the firings' identities, whatever the calls.
+    test-the-order-of-applications-is-in-no-declaration =
+      let
+        all = v.apps { } loop.closures;
+        heads = apps: map (d: d.head) (v.settle 24 v.names null apps).declarations;
+      in
+      cell (heads all) (heads (prelude.reverseList all));
+
     # ── what is open stays open ──
     test-a-giver-struck-by-what-takes-its-name =
       cell
@@ -656,6 +764,40 @@ in
             (say "w")
           ]) true;
         };
+    # A function shows nothing of itself: the `id` of its entry says which it is.
+    test-a-whole-context-body-beside-a-given-function =
+      let
+        before = v.settle 24 v.names null (v.apps { } { a = gave { x = plain 2; }; });
+        taken = builtins.head before.supplied.p.x;
+        asked =
+          sources:
+          v.caught (
+            builtins.head (
+              v.both (
+                v.solve (
+                  v.settle 24 v.names before [
+                    (v.app {
+                      context = {
+                        desk = "d";
+                        x = taken.value;
+                      };
+                      inherit sources;
+                    } "w" (args: [ (say (applied args.x)) ]))
+                  ]
+                )
+              )
+            )
+          );
+      in
+      cell
+        [
+          "3"
+          "refused"
+        ]
+        [
+          (asked { x = taken.id; })
+          (asked { })
+        ];
     # Where another body here holds the name from the same source, the context's own value stands beside it.
     test-a-whole-context-body-whose-context-had-the-name = cell [ "w" "w" ] (
       askWith
@@ -875,6 +1017,60 @@ in
           };
         };
 
+    # The same for a body that was handed a given name with its whole context, and for one that gives the name
+    # it lacks: there the absence has no atom, and the declaration says so.
+    test-a-given-name-is-no-fact-of-the-context-it-was-handed-on-in =
+      let
+        namers = v.names // {
+          inherit (v) suppliedFact;
+        };
+        before = v.settle 24 namers null (v.apps { } { a = gave { x = "v"; }; });
+        taken = builtins.head before.supplied.p.x;
+        last =
+          v.app
+            {
+              context = {
+                desk = "d";
+                x = taken.value;
+              };
+              sources.x = taken.id;
+            }
+            "w"
+            (args: [
+              (strike "a")
+              (say "w")
+            ]);
+        own = v.settle 24 namers null (
+          v.apps { } {
+            a =
+              {
+                desk,
+                x ? null,
+                ...
+              }:
+              if x == null then [ (give { x = "d"; }) ] else [ ];
+            r = { x, ... }: [ (say x) ];
+          }
+        );
+      in
+      cell
+        {
+          handed = "U";
+          own = "d";
+          unnamed = [
+            {
+              policy = "a";
+              at = "p";
+              coordinate = "x";
+            }
+          ];
+        }
+        {
+          handed = ((v.solve (v.settle 24 namers before [ last ])).resolve "given:x@p").flag;
+          own = builtins.head (v.both (v.solve own));
+          unnamed = builtins.catAttrs "__unnamedAbsence" own.declarations;
+        };
+
     # ── what is not read ──
     # A given value that nobody reads, and one that is taken and not read, are not opened. Two givers of one
     # name are compared, and one that throws is no abort.
@@ -898,6 +1094,23 @@ in
             r = { x, ... }: [ (say (if (builtins.tryEval x).success then toString x else "thrown")) ];
           })
         ];
+    # A refusal of the interpreter is handed back, and a further call hands it on.
+    test-a-refusal-is-handed-back =
+      let
+        r = call first (
+          v.apps { declared = [ "desk" ]; } { a = { desk, ... }: [ ({ x, ... }: [ (say x) ]) ]; }
+        );
+      in
+      cell
+        {
+          code = "policy-body/undeclared-name";
+          settled = false;
+          again = true;
+        }
+        {
+          inherit (r) code settled;
+          again = (call (v.names // { prior = r; }) [ ]).code == r.code;
+        };
     # A call without `supplies` knows no views, and `prior` alone is refused.
     test-prior-is-read-only-with-supplies =
       let

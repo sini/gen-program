@@ -362,7 +362,7 @@ well-founded engine.
 
 ### Fired bodies as declarations
 
-`instanceDeclarations { fact; abnormal; suppliedFact ?; } applications` joins the two algebras. Each application
+`instanceDeclarations { fact; abnormal; suppliedFact ?; supplies ?; prior ?; } applications` joins the two algebras. Each application
 `{ body; context; at; when; sources ? { }; door ? null; }` is fired through `groundInstances`, and
 each fired record becomes a declaration `program` takes, so suppression among fired policies is
 solved by the same well-founded engine as any other program. The caller names every atom:
@@ -425,6 +425,8 @@ into a second context. Ask in one pass:
 
 The model then decides, and says undefined where the program does not.
 
+Where bodies at one place give names to each other, `supplies` below does all of this for you.
+
 **A closure behind a door rests on what its header names.** Nobody sees into a closure, so its
 registration identifier (`refId`'s `reads`) says what it read. Every name of its header that the context
 lacked, `x` in `{ desk, x ? null, ... }:`, counts as rested on, whatever the body did with it, and so does
@@ -462,6 +464,80 @@ its name; over a list, a firing carries its item's index as provenance only, so 
 order of `over`, and a list iteration that emits `deliver` is refused by name. What the bridge does not construct is a
 delivered occurrence: a `deliver` firing lowers to whether it holds, never to where its content
 arrives.
+
+#### Bodies that give names to each other: `supplies`
+
+Some bodies give a name that others at the same place take, and any of them can be suppressed. Name the
+member kinds that give names, and call until the result is `settled`:
+
+```nix
+names = {
+  fact = v: { head = if v.ctor == "member" then "gives:${v.firing}" else "says:${v.payload.said}@${v.at}"; relata = [ ]; };
+  abnormal = { policy, at }: { head = "ab:${policy}@${at}"; relata = [ ]; };
+  supplies = [ "context" ];
+};
+call = prior: genProgram.instanceDeclarations (names // { inherit prior; });
+
+done = genScope.ascend {
+  members = [ "r" ];
+  bottomOf = _: call null applications;
+  advance = v: { r = call v.r [ ]; };
+  settledBy = _: _: r: r.settled;
+  bound = builtins.genList (i: i) 50;     # how long you wait; it says nothing about the program
+};
+model = genProgram.model {
+  program = genProgram.program [ ] done.values.r.declarations;
+  interpretation = [ ];
+  complete = true;
+  prior = null;
+};
+```
+
+Put no given name into a context yourself. A fired `member` of a kind in `supplies` gives its payload's names
+to every body applied at the same `at`. Each body is then fired once for each **view**: one choice, for each
+name it reads, among the values given there and the base, which is what its own context holds, or else that the
+name is absent. The rule of a view says when its choice is right: somebody else who gives this value holds, or
+nobody who gives the name does. So a value given at the place goes before one the context brought, a default
+never stands beside a given value, and a body never takes a value that only it gives. A name that a function
+inside a body takes counts as read by the body.
+
+- `settled` says that the call fired nothing new. Until then `declarations` refuses by name.
+- `supplied.<at>.<name>` lists the values of a name, `{ id; value; givers; }`, and `firings` what was fired.
+  Both say what may hold. What holds is the model's to say, for each giver's `head`.
+- `prior` is the result of the call before. `applications` are only those it does not hold.
+- A name can have several values that hold. A body that takes it is then fired for each, and all are told.
+
+A body with *n* names is fired once for each combination: 2ⁿ times with one value a name, 3ⁿ with two. Any of
+these firings may suppress a giver, so none can be left out.
+
+**What `fact` must say.** The head of a giver stands for "this firing gives its names here". Use one head for
+each place, name and value; `v.firing` does that. A head that also stands for a firing that gives another
+name, another value, the name at another place, or nothing at all, is refused. A firing that gives two names
+has one head for both: give each such name by a member of its own if one can hold without the other.
+
+**One value or two.** Two givers open one view only where something shows that they give one value: a body of
+terms hands a name on as it read it; both values carry an identity of Gen, a minted one or a construction of
+`mkIntensional`; both have the same content; or `==` holds them equal and the later giver cannot hold without
+the earlier one. The third does not count for a value with a float or a string with context in it, and neither
+does the second for such an argument, because `==` cannot tell those apart and a reader can. Where `==` holds
+two values equal and nothing more is known (two derivations with one `outPath`), a reader is told the first
+whose giver holds. No function is ever called to compare it. Where a value was written is not part of it.
+
+Three limits, each with its way out:
+
+- **A bare function handed round in a circle does not settle.** Gen cannot see that a closure returned the
+  function it was given, so each round gives a new one, and `declarations` refuses. Build the function with
+  `mkIntensional`, write the bodies that hand it on as terms, or put it into an attribute set and hand on that
+  set whole. A set taken apart and written anew round the same function settles on Lix and is refused on Nix
+  and Determinate, so do not rely on it.
+- **A body that takes its whole context (`args:`) is not split into views.** Apply it last, with the names of
+  the finished place as its context, and state for each given name the `id` of its entry in `supplied` as its
+  source. Without it such a body is refused where the values do not show which one it was handed. If it gives
+  a name or suppresses a giver itself, what hangs on that is undefined. A function *inside* a body that takes
+  its whole context is refused: name what it reads.
+- **Values that never stop changing never settle.** `y = x + 1` beside `x = y + 1` has no end, and a long finite
+  chain looks the same from inside. The refusal says that the calls did not settle and which bodies still fire,
+  not that the program has no answer. Call more often, or break the circle.
 
 A framework maps its own vocabulary onto the five constructors. As an example a framework might
 declare: resolving a member is `member`, routing a contribution is `deliver`, including is `edge`,
