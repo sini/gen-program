@@ -510,6 +510,10 @@ inside a body takes counts as read by the body.
 A body with *n* names is fired once for each combination: 2ⁿ times with one value a name, 3ⁿ with two. Any of
 these firings may suppress a giver, so none can be left out.
 
+So a body meets every value that is given at its place, also one whose giver turns out to be suppressed. It must
+cope with each, as must a `fact` that reads the payload: an error there ends the call, although that view would
+not have held. A value that nobody reads is not opened.
+
 **What `fact` must say.** The head of a giver stands for "this firing gives its names here". Use one head for
 each place, name and value; `v.firing` does that. A head that also stands for a firing that gives another
 name, another value, the name at another place, or nothing at all, is refused. A firing that gives two names

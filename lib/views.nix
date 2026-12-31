@@ -376,27 +376,30 @@ let
   # ── the conditions, over all that is given now ──
   headsOf = gs: prelude.unique (map (g: bridge.headOf g.view) gs);
   none = gs: map (h: tm.not (tm.has h)) (headsOf gs);
+  tagged = mapAttrs (_: mapAttrs (_: byKey (e: e.tag))) supply;
   waysOf =
     x:
     let
       here = supply.${x.app.at} or { };
       # For a body that took its whole context its own firings count: nothing splits it.
       theirs = if x.whole then (gs: gs) else foreign x;
-      choice = mapAttrs (
-        _: es:
+      entries = tagged.${x.app.at} or { };
+      baseOf = n: [ (none (concatMap (e: theirs e.givers) here.${n})) ];
+      valueOf =
+        n: tag:
         let
-          tagged = byKey (e: e.tag) es;
+          e = entries.${n}.${tag};
         in
-        {
-          base = [ (none (concatMap (e: theirs e.givers) es)) ];
-          value = mapAttrs (
-            _: e:
-            map (h: [ (tm.has h) ] ++ none (concatMap (b: theirs tagged.${b.tag}.givers) e.before)) (
-              headsOf (theirs e.givers)
-            )
-          ) tagged;
-        }
-      ) here;
+        map (h: [ (tm.has h) ] ++ none (concatMap (b: theirs entries.${n}.${b.tag}.givers) e.before)) (
+          headsOf (theirs e.givers)
+        );
+      # Built once for each name of the header; none for a name that the body does not read.
+      read = prelude.genAttrs x.reads (n: {
+        base = baseOf n;
+        value = mapAttrs (tag: _: valueOf n tag) entries.${n};
+      });
+      base = n: read.${n}.base or (baseOf n);
+      value = n: tag: read.${n}.value.${tag} or (valueOf n tag);
       # The whole context held `n`: which entry was it?
       held =
         n:
@@ -420,21 +423,21 @@ let
             ) (attrValues apps);
         in
         if stated != [ ] then
-          choice.${n}.value.${(head stated).tag}
+          value n (head stated).tag
         else if shown != [ ] then
-          choice.${n}.value.${(head shown).tag} ++ (if brought then choice.${n}.base else [ ])
+          value n (head shown).tag ++ (if brought then base n else [ ])
         else if brought || (v.evidence != null && all (e: e.evidence != null) here.${n}) then
-          choice.${n}.base
+          base n
         else
           throw "${who}: '${x.app.body.name}' at '${x.app.at}' takes its whole context, and nothing shows which of the values given for '${n}' it was handed; state the `id` of that entry of `supplied` as the source of '${n}'";
       wayFor =
         picks: n:
         if x.whole then
-          if x.app.context ? ${n} then held n else choice.${n}.base
+          if x.app.context ? ${n} then held n else base n
         else if picks.${n} == null then
-          choice.${n}.base
+          base n
         else
-          choice.${n}.value.${picks.${n}.tag};
+          value n picks.${n}.tag;
     in
     picks:
     map concatLists (
