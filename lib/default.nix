@@ -104,6 +104,15 @@ let
     inherit (algebra) identityOf isExact;
     inherit (identity) hashIdentity;
     inherit (bodyAlgebra) groundInstances ctorNames;
+    viewsOf = import ./views.nix {
+      inherit prelude scope;
+      inherit (bodyAlgebra) groundInstancesCore readsOf;
+      tm = T.term;
+      values = import ./one-value.nix {
+        inherit (algebra) identityOf isExact conservativeEq;
+        inherit (identity) hashIdentity;
+      };
+    };
   };
   modelling = import ./model.nix { inherit prelude scope stableModel; };
   # The model's edges read declarations through the one door and rules through the model's own

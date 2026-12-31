@@ -20,9 +20,14 @@ let
     isFunction
     ;
 
-  headerOf = f: if functionArgs f == { } then null else attrNames (functionArgs f);
-  required =
-    f: t.all (map t.has (builtins.filter (n: !(functionArgs f).${n}) (attrNames (functionArgs f))));
+  # `nothing f`: a closure whose header reads nothing, as gen-rules registers `{ ... }:` in a rule.
+  nothing = f: {
+    __functor = _: f;
+    reads = [ ];
+  };
+  argsOf = f: if isFunction f then functionArgs f else { };
+  headerOf = f: f.reads or (if functionArgs f == { } then null else attrNames (functionArgs f));
+  required = f: t.all (map t.has (builtins.filter (n: !(argsOf f).${n}) (attrNames (argsOf f))));
   clause = when: id: {
     inherit when;
     body = t.ref id;
@@ -61,7 +66,7 @@ let
     }:
     let
       f = if captured == null then registered.${id} else captured;
-      takes = if headerOf f == null then context else functionArgs f;
+      takes = if headerOf f == null then context else argsOf f;
       nested =
         i: g:
         (refId {
@@ -149,6 +154,10 @@ in
     idOf
     idsOf
     late
+    nothing
+    doorOf
+    required
+    sourceOf
     say
     single
     staged

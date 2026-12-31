@@ -281,6 +281,55 @@ let
       )
     );
 
+  # ── WHAT A BODY READS ──
+  # Nobody sees into a closure, so its registration identifier says what it read: the names of its
+  # header, optional ones among them, or `null` for one that is handed its whole context. The JSON of
+  # that field is decoded only where it matched, so no identifier a door answers can abort here; one
+  # that is not `refId`'s encoding, or is longer than gen-rules' door decodes, says nothing and is
+  # read as `null`. The quotes inside a string of the identifier are escaped and a source is a string,
+  # so `"reads":` before a list or `null` stands there once.
+  headerOf =
+    id:
+    let
+      name = "\"([^\\\\\"[:cntrl:]]|\\\\([\"\\\\/bfnrt]|u00[01][0-9a-f]))*\"";
+      found =
+        if builtins.stringLength id > 8192 then
+          null
+        else
+          builtins.match "[{]\"(declared|nested)\":[{](.*,)?\"reads\":(null|\\[(${name}(,${name})*)?]).*" id;
+    in
+    if found == null then null else builtins.fromJSON (builtins.elemAt found 2);
+  # The names an admitted body reads, over all its clauses; `null` where a closure of it takes its whole
+  # context. An iteration's `item` is the iteration's own.
+  readsOf =
+    b:
+    let
+      skeleton = s: readCtxHeads (s.when or term.always) ++ readCtxHeads (bodyTermOf s);
+      clause =
+        c:
+        if c ? over then
+          readCtxHeads c.over ++ filter (n: n != "item") (concatMap skeleton c.emit)
+        else if c ? ctor then
+          skeleton c
+        else
+          let
+            header = headerOf c.body.id;
+          in
+          if header == null then null else readCtxHeads (c.when or term.always) ++ header;
+      names = map clause (b.clauses or [ ]);
+    in
+    if elem null names then null else prelude.unique (concatLists names);
+
+  # The payload names whose term is the plain read of a context name, each with that name: the value is
+  # handed on as it was read.
+  passedOf =
+    payload:
+    mapAttrs (_: x: x.head) (
+      prelude.filterAttrs (
+        _: x: (x.__bodyTerm or null) == "ReadCtx" && x.path == [ ] && x.head != "item"
+      ) payload
+    );
+
   # ── IDENTITY (ADR-0034) ──
   # A rule mints over its two terms' digests through the one authority, in the tagged sum
   # gen-algebra's `identityOf` reads; a term with no identity makes the rule unmintable by name.
@@ -1038,10 +1087,12 @@ let
             (
               fired
               // {
-                __mint = firingMint env outer (digest s) {
-                  condition = s.when or term.always;
-                  body = bodyTermOf s;
-                };
+                __mint =
+                  firingMint env outer (digest s) {
+                    condition = s.when or term.always;
+                    body = bodyTermOf s;
+                  }
+                  // (if args ? views && s.ctor == "member" then { passed = passedOf s.payload; } else { });
               }
             )
           ];
@@ -1054,23 +1105,7 @@ let
         env: scope: outer: c:
         let
           condition = c.when or term.always;
-          # Nobody sees into a closure, so its registration identifier says what it read: the names of its
-          # header, optional ones among them, or `null` for one that is handed its whole context. The JSON of
-          # that field is decoded only where it matched, so no identifier a door answers can abort here; one
-          # that is not `refId`'s encoding, or is longer than gen-rules' door decodes, says nothing and is
-          # read as `null`. The quotes inside a string of the identifier are escaped and a source is a string,
-          # so `"reads":` before a list or `null` stands there once.
-          header =
-            let
-              inherit (c.body) id;
-              name = "\"([^\\\\\"[:cntrl:]]|\\\\([\"\\\\/bfnrt]|u00[01][0-9a-f]))*\"";
-              found =
-                if builtins.stringLength id > 8192 then
-                  null
-                else
-                  builtins.match "[{]\"(declared|nested)\":[{](.*,)?\"reads\":(null|\\[(${name}(,${name})*)?]).*" id;
-            in
-            if found == null then null else builtins.fromJSON (builtins.elemAt found 2);
+          header = headerOf c.body.id;
           rule = digest c;
           # The source of each name read. A name the context lacks enters as absent even where a source is
           # stated for it: the list the closure returns, and so what stands at a place in it, may hang on that.
@@ -1137,10 +1172,21 @@ let
       fireOutput =
         env: scope: rests: mint: o:
         if isAttrs o && o ? body && !(o ? ctor) then
+          # Under `views`, the names it takes are read by the body, so a row `{ __takes; }` reports them beside
+          # what it fired (`null`: its whole context). Where the caller declared no names, they are known here,
+          # and one that is lacking is absent.
           let
-            w = walkDoor env.declared o;
+            header = headerOf o.body.id;
+            takes = if header == null then null else readCtxHeads (o.when or term.always) ++ header;
+            known =
+              if args ? views && args.views.open && takes != null then
+                envOf env.context (prelude.unique (env.declared ++ takes)) env.sources scope
+              else
+                env;
+            w = walkDoor known.declared o;
+            fired = if isRefusal w then w else fireDoor known scope rests w;
           in
-          if isRefusal w then w else fireDoor env scope rests w
+          if args ? views && !(isRefusal fired) then [ { __takes = takes; } ] ++ fired else fired
         else if isAttrs o && o ? ctor then
           [
             (
@@ -1240,6 +1286,7 @@ let
     );
 in
 {
+  # `groundInstancesCore` and `readsOf` are the bridge's, and are not published.
   inherit
     ctorNames
     emit
@@ -1249,5 +1296,7 @@ in
     deriveCodomain
     codomainBreaches
     groundInstances
+    groundInstancesCore
+    readsOf
     ;
 }

@@ -8,7 +8,7 @@
 #   · a KEYED RECORD — open (R5), kept as one record because its fields are
 #     two or more configuration operands with no natural order (the keyed-record ruling,
 #     2026-09-28): `model`, `mkModel`, `adjudicate`, `body`, and `instanceDeclarations`' namers
-#     `{ fact; abnormal; suppliedFact ?; }`, configuration first and the applications last. A field
+#     `{ fact; abnormal; suppliedFact ?; supplies ?; prior ?; }`, configuration first and the applications last. A field
 #     the door can answer without is published as `optional`.
 # `program frozen declarations`, `unresolvedRelata frozen declarations` and `ruleEdges model
 # declarations` are positional (rule 4): their arity is structural and they carry no row. No record
@@ -134,7 +134,11 @@ let
         "fact"
         "abnormal"
       ];
-      optional = [ "suppliedFact" ];
+      optional = [
+        "suppliedFact"
+        "supplies"
+        "prior"
+      ];
       good = {
         fact = _: {
           head = "h";

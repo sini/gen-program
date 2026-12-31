@@ -32,6 +32,8 @@
   genProgram,
   prelude,
   scope,
+  algebra,
+  identity,
   T,
   ...
 }:
@@ -221,6 +223,18 @@ let
   bridgeWho = "gen-program.instanceDeclarations";
   late = import ./tests/_fixtures/late-coordinates.nix { inherit genProgram T; };
   closures = import ./tests/_fixtures/closures.nix { inherit genProgram prelude T; };
+  views = import ./tests/_fixtures/views.nix {
+    inherit
+      genProgram
+      prelude
+      scope
+      algebra
+      identity
+      T
+      ;
+  };
+  viewed =
+    bodies: genProgram.instanceDeclarations (views.names // { prior = null; }) (views.apps { } bodies);
   bridgedLate =
     names: apps: builtins.deepSeq (genProgram.instanceDeclarations names apps).declarations true;
   lateNamed = suppliedFact: late.named // { inherit suppliedFact; };
@@ -355,6 +369,65 @@ in
       expr = (late.staged late.names [ late.c1 late.c2 ] [ late.pin ]).trueAtoms;
       expectedError.msg = exactly "gen-program.model: 'f@p' came from an earlier pass, where a firing of 'pin' at 'p' rested on the absence of 'y', and no `suppliedFact` namer named that fact, so this pass cannot tell whether it still holds; pass `suppliedFact = { name, at }: { head; relata; }` to `instanceDeclarations` at every pass, or solve this pass's own firings with `prior = null`";
     };
+    # ── views: a refusal names the bodies, and never says that a program does not converge ──
+    test-views-that-are-not-settled-give-no-declarations = {
+      expr =
+        (views.settle 3 views.names null (
+          views.apps { } {
+            s = { desk, ... }: [ (views.give { x = 0; }) ];
+            p = { x, ... }: [ (views.give { y = x + 1; }) ];
+            q = { y, ... }: [ (views.give { x = y + 1; }) ];
+          }
+        )).declarations;
+      expectedError.msg = exactly "${bridgeWho}: not settled: this call fired new views of 'p' at 'p'. Call again with this result as `prior` until `settled`; until then `firings` and `supplied` say what may hold, and nothing says what does";
+    };
+    test-views-refuse-a-function-inside-that-takes-its-whole-context = {
+      expr = (viewed { pin = { desk, ... }: [ (args: [ (views.say "s") ]) ]; }).settled;
+      expectedError.msg = exactly "${bridgeWho}: 'pin' at 'p' returns a function that takes its whole context (`args:`); under `supplies` nobody can say which names it rests on, so name them in its header";
+    };
+    test-views-refuse-a-whole-context-whose-entry-nothing-shows = {
+      expr =
+        let
+          before = views.settle 9 views.names null (
+            views.apps { } { pin = { desk, ... }: [ (views.give { x = v: v; }) ]; }
+          );
+          last = views.app {
+            context = {
+              desk = "d";
+              x = (builtins.head before.supplied.p.x).value;
+            };
+          } "hem" (args: [ (views.say "s") ]);
+        in
+        map (d: builtins.deepSeq d.when d) (views.settle 9 views.names before [ last ]).declarations;
+      expectedError.msg = exactly "${bridgeWho}: 'hem' at 'p' takes its whole context, and nothing shows which of the values given for 'x' it was handed; state the `id` of that entry of `supplied` as the source of 'x'";
+    };
+    test-views-refuse-an-application-that-prior-holds = {
+      expr =
+        let
+          apps = views.apps { } { pin = { desk, ... }: [ (views.say "s") ]; };
+          r = genProgram.instanceDeclarations (views.names // { prior = null; }) apps;
+        in
+        (genProgram.instanceDeclarations (views.names // { prior = r; }) apps).settled;
+      expectedError.msg = exactly "${bridgeWho}: 'pin' is applied twice at 'p'; an application is identified by its policy and its context identifier, and two presentations of one are refused because nothing shows them to be one without comparing context values";
+    };
+    test-views-refuse-a-prior-of-other-kinds = {
+      expr =
+        (genProgram.instanceDeclarations (
+          views.names
+          // {
+            supplies = [ "other" ];
+            prior = viewed { };
+          }
+        ) [ ]).settled;
+      expectedError.msg = exactly "${bridgeWho}: `prior` is null or the result of an earlier call with the same `supplies`";
+    };
+    test-prior-without-supplies-is-refused = {
+      expr = genProgram.instanceDeclarations (
+        removeAttrs views.names [ "supplies" ] // { prior = viewed { }; }
+      ) [ ];
+      expectedError.msg = exactly "${bridgeWho}: `prior` is read only with `supplies`, the member kinds whose payloads supply names; a pass without it is told of an earlier one through `suppliedFact` and `model`'s `prior`";
+    };
+
     test-model-refuses-a-whole-context-closure-at-a-further-pass = {
       expr = (closures.staged closures.late.named { pin = args: [ (closures.say "f") ]; }).trueAtoms;
       expectedError.msg = exactly "gen-program.model: 'f@p' came from an earlier pass, where a closure of 'pin' at 'p' was handed its whole context: it rested on every name that context lacked, and nothing can name those, so this pass cannot tell whether it still holds; apply it once, in the last pass, name what it reads in its header, or solve this pass's own firings with `prior = null`";

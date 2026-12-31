@@ -172,10 +172,12 @@ in
         "lib/default.nix"
         "lib/instance-declarations.nix"
         "lib/model.nix"
+        "lib/one-value.nix"
         "lib/policy-body.nix"
         "lib/rule-edges.nix"
         "lib/rules.nix"
         "lib/stable-model.nix"
+        "lib/views.nix"
         "flake.nix"
         "default.nix"
       ];
@@ -197,6 +199,7 @@ in
         "lib/rule-edges.nix"
         "lib/rules.nix"
         "lib/stable-model.nix"
+        "lib/views.nix"
         "flake.nix"
         "default.nix"
       ];

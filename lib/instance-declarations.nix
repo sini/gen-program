@@ -32,6 +32,7 @@
   isExact,
   groundInstances,
   ctorNames,
+  viewsOf,
 }:
 let
   inherit (builtins)
@@ -96,6 +97,50 @@ let
         .${l}
       );
 
+  # A namer's result is closed: a field the bridge would overwrite (`when`) or drop is refused.
+  abOf =
+    names: policy: at:
+    prelude.checkOptions "${who}: the `abnormal` namer's result" [ "head" "relata" ] (
+      names.abnormal { inherit policy at; }
+    );
+  factOf =
+    names: view:
+    prelude.checkOptions "${who}: the `fact` namer's result" [ "head" "relata" "label" "promote" ] (
+      names.fact view
+    );
+  atOf =
+    a:
+    if !(isString a.at) then
+      throw "${who}: `at` is a ${builtins.typeOf a.at}, expected a context identifier (a string)"
+    else
+      a;
+  # The abnormality defeating a firing is its application's (the policy at `at`), so it is named, and the
+  # guard built, once per application rather than once per firing.
+  guardOf =
+    a: self:
+    tm.all [
+      a.when
+      (tm.not (tm.has self.head))
+    ];
+  # The rows of what `x`, `{ app; r; … }`, fired.
+  rowsOf =
+    x:
+    map (
+      d:
+      let
+        id = firingId x.app d;
+      in
+      {
+        inherit id x;
+        mint = d.__mint;
+        view = (removeAttrs d [ "__mint" ]) // {
+          policy = x.app.body.name;
+          inherit (x.app) at;
+          firing = id;
+        };
+      }
+    ) x.r;
+
   ruleBridge =
     names: applications:
     let
@@ -104,21 +149,12 @@ let
       fired = map (
         a:
         let
-          a' =
-            if !(isString a.at) then
-              throw "${who}: `at` is a ${builtins.typeOf a.at}, expected a context identifier (a string)"
-            else
-              a;
+          a' = atOf a;
           r = groundInstances (
             { sources = a.sources or { }; } // (if a ? door then { inherit (a) door; } else { })
           ) a.context a.body;
-          # The abnormality defeating a firing is its application's (the policy at `at`), so it is
-          # named, and the guard built, once per application rather than once per firing.
-          self = ab a'.body.name a'.at;
-          guard = tm.all [
-            a'.when
-            (tm.not (tm.has self.head))
-          ];
+          self = abOf names a'.body.name a'.at;
+          guard = guardOf a' self;
         in
         {
           app = a';
@@ -126,7 +162,21 @@ let
         }
       ) apps;
       refusals = filter (x: isRefusal x.r) fired;
+    in
+    if refusals != [ ] then
+      (builtins.head refusals).r
+    else
+      builtins.seq (applicationsApart fired) (
+        assemble names (concatMap rowsOf fired) {
+          applications = fired;
+          views = null;
+        }
+      );
 
+  # Whatever the applications fired, each `{ app; … }`.
+  applicationsApart =
+    fired:
+    let
       # ── APPLICATION and BODY collisions ──
       appKey =
         x:
@@ -155,29 +205,22 @@ let
         )
       ) (builtins.attrValues (builtins.groupBy (x: x.app.body.name) fired));
 
+    in
+    builtins.seq byApp byName;
+
+  # The declarations of what fired, `rows` of `rowsOf`. `views` is null where each application fired once, in
+  # its own context; else it is what `views.nix` knows of the names that firings gave.
+  assemble =
+    names: rows:
+    { applications, views }:
+    let
+      ab = abOf names;
       # ── FIRINGS, keyed by identity ──
-      views = concatMap (
-        x:
-        map (
-          d:
-          let
-            id = firingId x.app d;
-          in
-          {
-            inherit id x;
-            mint = d.__mint;
-            view = (removeAttrs d [ "__mint" ]) // {
-              policy = x.app.body.name;
-              inherit (x.app) at;
-              firing = id;
-            };
-          }
-        ) x.r
-      ) fired;
       # An identity carries its policy and context identifier, and those are unique per application
       # (above), so a repeated identity comes from ONE application: one computation repeated (same
-      # terms, same context). It collapses.
-      firings = builtins.mapAttrs (_: builtins.head) (builtins.groupBy (f: f.id) views);
+      # terms, same context), or one firing in several views. It collapses.
+      byId = builtins.groupBy (f: f.id) rows;
+      firings = builtins.mapAttrs (_: builtins.head) byId;
       ids = attrNames firings;
 
       # ── THE COORDINATES A FIRING READ AND DID NOT FIND ──
@@ -205,7 +248,11 @@ let
         else
           tm.all (
             [ f.x.guard ]
-            ++ map (n: tm.not (tm.has (coordinate n f.view.at).head)) (attrNames (f.mint.absent or { }))
+            ++ map (n: tm.not (tm.has (coordinate n f.view.at).head)) (
+              attrNames (
+                if views == null then f.mint.absent or { } else removeAttrs (f.mint.absent or { }) (views.own f)
+              )
+            )
           );
       # Every coordinate this pass names, grouped by its atom; within a group the supplied ones first.
       namedCoordinates =
@@ -218,7 +265,12 @@ let
         if !hasCoordinate then
           [ ]
         else
-          concatMap (x: namedCoordinates true x.app.at (attrNames x.app.context)) fired
+          (
+            if views == null then
+              concatMap (x: namedCoordinates true x.app.at (attrNames x.app.context)) applications
+            else
+              views.coordinates namedCoordinates
+          )
           ++ concatMap (f: namedCoordinates false f.view.at (attrNames (f.mint.absent or { }))) (
             builtins.attrValues firings
           )
@@ -260,7 +312,10 @@ let
         f:
         let
           resting =
-            if hasCoordinate then [ ] else filter (n: f.mint.absent.${n}) (attrNames (f.mint.absent or { }));
+            if hasCoordinate then
+              if views == null then [ ] else filter (n: f.mint.absent.${n} or false) (views.own f)
+            else
+              filter (n: f.mint.absent.${n}) (attrNames (f.mint.absent or { }));
         in
         if f.mint.whole or false then
           {
@@ -279,17 +334,6 @@ let
             };
           };
 
-      # A namer's result is closed: a field the bridge would overwrite (`when`) or drop is refused.
-      ab =
-        policy: at:
-        prelude.checkOptions "${who}: the `abnormal` namer's result" [ "head" "relata" ] (
-          names.abnormal { inherit policy at; }
-        );
-      factOf =
-        view:
-        prelude.checkOptions "${who}: the `fact` namer's result" [ "head" "relata" "label" "promote" ] (
-          names.fact view
-        );
       declOf =
         f:
         if f.view.ctor == "suppress" then
@@ -302,7 +346,7 @@ let
           }
           // unnamed f
         else
-          (factOf f.view) // { when = whenOf f; } // unnamed f;
+          (factOf names f.view) // { when = whenOf f; } // unnamed f;
       # One declaration per firing identity, shared by the declarations, the fact checks and the
       # firings' heads.
       decls = builtins.mapAttrs (_: declOf) firings;
@@ -339,6 +383,7 @@ let
             inherit (d) relata;
             label = d.label or null;
             promote = d.promote or null;
+            ${if views == null then null else "gives"} = views.gives.${id} or [ ];
           };
       byHead =
         builtins.all
@@ -381,28 +426,66 @@ let
             )
           );
     in
-    if refusals != [ ] then
-      (builtins.head refusals).r
-    else
-      builtins.seq byApp (
-        builtins.seq byName (
-          builtins.seq (byHead && coordinatesApart && conclusionsApart) {
-            declarations = builtins.attrValues decls ++ supplied;
-            firings = builtins.mapAttrs (id: f: f.view // { head = decls.${id}.head; }) firings;
-          }
+    builtins.seq (byHead && coordinatesApart && conclusionsApart) {
+      declarations =
+        (
+          if views == null then
+            builtins.attrValues decls
+          else
+            # A declaration for each view a firing came from and each way that view can be right.
+            concatMap (
+              r:
+              let
+                when = whenOf r;
+              in
+              map (way: decls.${r.id} // { when = tm.all ([ when ] ++ way); }) (views.ways r.x)
+            ) (builtins.concatLists (builtins.attrValues byId))
+            ++ (if hasCoordinate then views.supplied coordinate else [ ])
         )
-      );
+        ++ supplied;
+      firings = builtins.mapAttrs (id: f: f.view // { head = decls.${id}.head; }) firings;
+    };
 in
 {
   # A keyed record: two configuration operands with no natural order, every field
   # required, and open (R5), as `body` and `model` are.
-  instanceDeclarations = prelude.door {
-    name = who;
-    required = [
-      "fact"
-      "abnormal"
-    ];
-    optional = [ "suppliedFact" ];
-    open = true;
-  } ruleBridge;
+  instanceDeclarations =
+    prelude.door
+      {
+        name = who;
+        required = [
+          "fact"
+          "abnormal"
+        ];
+        optional = [
+          "suppliedFact"
+          "supplies"
+          "prior"
+        ];
+        open = true;
+      }
+      (
+        names:
+        if names ? supplies then
+          viewsOf {
+            inherit rowsOf;
+            apart = applicationsApart;
+            headOf = view: (factOf names view).head;
+            applied =
+              a:
+              let
+                app = atOf (checkApplication a);
+                self = abOf names app.body.name app.at;
+              in
+              {
+                inherit app self;
+                guard = guardOf app self;
+              };
+            assemble = assemble names;
+          } names
+        else if names.prior or null != null then
+          throw "${who}: `prior` is read only with `supplies`, the member kinds whose payloads supply names; a pass without it is told of an earlier one through `suppliedFact` and `model`'s `prior`"
+        else
+          ruleBridge names
+      );
 }
