@@ -407,9 +407,11 @@ coordinate as absent is withdrawn and only a new firing can restate its conclusi
 coordinate keeps its value; and coordinate heads are kept apart from every other atom, by a prefix for example, since a clash is seen
 only with something that fired in the same pass.
 
-**A name in a context is a fact.** Whether the firing that gave it still stands is not asked, for terms and
-closures alike, and cannot be seen from here: a name the caller always had looks the same. So where
-something can suppress that firing, do not put the name into a second context. Ask in one pass:
+**A name in a context is a fact**, for terms and closures alike. If you assert it without a condition, it is
+true, and the library does not doubt it. If a firing gave it and something can suppress that firing, it is
+derived: it holds only while its giver does, and you must carry that condition along. The library cannot
+infer a source you left out, because both kinds look the same in a context. So do not put a derived name
+into a second context. Ask in one pass:
 
 - Apply each body that does not take the name at one place.
 - Apply each body that takes it at two places: one whose context has the name, with `when = has` the
