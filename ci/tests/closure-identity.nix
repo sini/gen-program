@@ -49,6 +49,75 @@ let
     [ (said x) ];
   other = { desk, ... }: [ (say "other") ];
 
+  # EACH VIEW OF A NAME A PLACE OF ITS OWN, one pass: `once` are the bodies that take no given name, and
+  # each of `groups` applies its `takers` at every one of its `places`, `{ given; when; }`. A giver's head
+  # is its payload, and an abnormality names the policy at every place alike.
+  atom = head: {
+    inherit head;
+    relata = [ ];
+  };
+  viewNames = {
+    fact = v: atom (v.payload.f or (heads v.payload));
+    abnormal = { policy, ... }: atom "ab:${policy}";
+  };
+  heads = payload: "gives:${builtins.toJSON payload}";
+  is = payload: T.term.has (heads payload);
+  isNot = payload: T.term.not (is payload);
+  at =
+    place: when: context: closures:
+    map (
+      a:
+      a
+      // {
+        inherit when;
+        at = place;
+      }
+    ) (cl.appsOf context closures);
+  told =
+    atoms:
+    builtins.sort builtins.lessThan (
+      builtins.filter (a: builtins.match "(gives|ab):.*" a == null) atoms
+    );
+  read = m: {
+    t = told m.trueAtoms;
+    u = told m.undefinedAtoms;
+  };
+  views =
+    once: takers: places:
+    viewsOf once [ { inherit takers places; } ];
+  viewsOf =
+    once: groups:
+    read (
+      late.solve null true
+        (fire viewNames (
+          at "once" T.term.always desk once
+          ++ builtins.concatLists (
+            prelude.imap0 (
+              g:
+              { takers, places }:
+              builtins.concatLists (
+                prelude.imap0 (i: p: at "view-${toString g}-${toString i}" p.when (desk // p.given) takers) places
+              )
+            ) groups
+          )
+        )).declarations
+    );
+  oneName = [
+    {
+      given.x = "v";
+      when = is { x = "v"; };
+    }
+    {
+      given = { };
+      when = isNot { x = "v"; };
+    }
+  ];
+  gives = payload: { desk, ... }: [ (give payload) ];
+  strike = target: {
+    ctor = "suppress";
+    inherit target;
+  };
+
   # A door that answers `output` for the identifier `id`, whatever it is.
   answering = id: output: context: {
     body = genProgram.body {
@@ -151,6 +220,280 @@ in
       expected = {
         before = [ "ab:other@p" ];
         after = [ "other@p" ];
+      };
+    };
+
+    # ── A GIVER THAT CAN FALL ──
+    # `cut` strikes the giver of `x` because `x` is there, or because it is not. Neither can hold, so each
+    # view a place of its own answers undefined, for `x` and for its absence. `other` stands.
+    test-a-giver-struck-by-what-takes-its-name-is-undefined = {
+      expr =
+        let
+          once = {
+            inherit other;
+            vat = gives { x = "v"; };
+          };
+          there = { desk, x, ... }: [ (strike "vat") ];
+          lacking =
+            {
+              desk,
+              x ? null,
+              ...
+            }:
+            if x == null then [ (strike "vat") ] else [ ];
+        in
+        map
+          (
+            cut:
+            views once {
+              inherit cut reader;
+            } oneName
+          )
+          [
+            there
+            lacking
+          ];
+      expected = builtins.genList (_: {
+        t = [ "other" ];
+        u = [
+          "nobody"
+          "v"
+        ];
+      }) 2;
+    };
+    # The limit beside it: the same bodies with the name in a second context, where it is a fact.
+    test-a-name-in-a-second-context-is-a-fact-though-its-giver-fell = {
+      expr = answer (
+        staged named {
+          inherit reader;
+          vat = gives { x = "v"; };
+          cut = { desk, x, ... }: [ (strike "vat") ];
+        }
+      );
+      expected = [
+        "ab:vat@p"
+        "v@p"
+      ];
+    };
+    test-control-a-giver-that-stands-gives-its-name = {
+      expr = {
+        stands = views {
+          inherit other;
+          vat = gives { x = "v"; };
+        } { inherit reader; } oneName;
+        struck = views {
+          vat = gives { x = "v"; };
+          cut = { desk, ... }: [ (strike "vat") ];
+        } { inherit reader; } oneName;
+      };
+      expected = {
+        stands = {
+          t = [
+            "other"
+            "v"
+          ];
+          u = [ ];
+        };
+        struck = {
+          t = [ "nobody" ];
+          u = [ ];
+        };
+      };
+    };
+    # Two names, a place for each combination. `one` takes `y` and strikes the giver of `x`: decided. `self`
+    # takes `x` and strikes its giver: `x` is open, `y` is not. Each has the places of its own names alone;
+    # split by a name it does not take, `one` hangs on that name, and the answer is open, never wrong.
+    test-two-names-have-a-place-for-each-combination = {
+      expr =
+        let
+          once = {
+            inherit other;
+            givesX = gives { x = "v"; };
+            givesY = gives { y = "w"; };
+          };
+          both =
+            {
+              desk,
+              x ? null,
+              y ? null,
+              ...
+            }:
+            [ (say "${if x == null then "no" else x}-${if y == null then "no" else y}") ];
+          x = {
+            x = "v";
+          };
+          y = {
+            y = "w";
+          };
+          places = [
+            {
+              given = x // y;
+              when = T.term.all [
+                (is x)
+                (is y)
+              ];
+            }
+            {
+              given = x;
+              when = T.term.all [
+                (is x)
+                (isNot y)
+              ];
+            }
+            {
+              given = y;
+              when = T.term.all [
+                (isNot x)
+                (is y)
+              ];
+            }
+            {
+              given = { };
+              when = T.term.all [
+                (isNot x)
+                (isNot y)
+              ];
+            }
+          ];
+          one = { desk, y, ... }: [ (strike "givesX") ];
+          self = { desk, x, ... }: [ (strike "givesX") ];
+          readers = {
+            inherit places;
+            takers = { inherit both; };
+          };
+          split = payload: takers: {
+            inherit takers;
+            places = [
+              {
+                given = payload;
+                when = is payload;
+              }
+              {
+                given = { };
+                when = isNot payload;
+              }
+            ];
+          };
+        in
+        {
+          stand = viewsOf once [ readers ];
+          fell = viewsOf once [
+            readers
+            (split y { inherit one; })
+          ];
+          open = viewsOf once [
+            readers
+            (split x { inherit self; })
+          ];
+          splitTooFar = views once { inherit both one; } places;
+        };
+      expected = {
+        stand = {
+          t = [
+            "other"
+            "v-w"
+          ];
+          u = [ ];
+        };
+        fell = {
+          t = [
+            "no-w"
+            "other"
+          ];
+          u = [ ];
+        };
+        # `y` is decided, so no view without it is left open
+        open = {
+          t = [ "other" ];
+          u = [
+            "no-w"
+            "v-w"
+          ];
+        };
+        splitTooFar = {
+          t = [ "other" ];
+          u = [
+            "no-w"
+            "v-w"
+          ];
+        };
+      };
+    };
+    # One name with two unequal values: a head and a place for each, and the absence under `not` both.
+    test-unequal-values-of-one-name-have-a-place-each = {
+      expr =
+        let
+          once = {
+            inherit other;
+            first = gives { x = "v"; };
+            second = gives { x = "w"; };
+          };
+          v.x = "v";
+          w.x = "w";
+          places = [
+            {
+              given = v;
+              when = is v;
+            }
+            {
+              given = w;
+              when = is w;
+            }
+            {
+              given = { };
+              when = T.term.all [
+                (isNot v)
+                (isNot w)
+              ];
+            }
+          ];
+          on =
+            value: target:
+            { desk, x, ... }:
+            if x == value then [ (strike target) ] else [ ];
+          asked = takers: views once ({ inherit reader; } // takers) places;
+        in
+        {
+          stand = asked { };
+          fell = asked { cut = on "w" "first"; };
+          open = asked { cut = on "w" "second"; };
+          mutual = asked {
+            cut = on "w" "first";
+            cut2 = on "v" "second";
+          };
+        };
+      expected = {
+        # both hold, and the caller sees both
+        stand = {
+          t = [
+            "other"
+            "v"
+            "w"
+          ];
+          u = [ ];
+        };
+        fell = {
+          t = [
+            "other"
+            "w"
+          ];
+          u = [ ];
+        };
+        open = {
+          t = [
+            "other"
+            "v"
+          ];
+          u = [ "w" ];
+        };
+        mutual = {
+          t = [ "other" ];
+          u = [
+            "nobody"
+            "v"
+            "w"
+          ];
+        };
       };
     };
 

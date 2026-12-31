@@ -407,6 +407,22 @@ coordinate as absent is withdrawn and only a new firing can restate its conclusi
 coordinate keeps its value; and coordinate heads are kept apart from every other atom, by a prefix for example, since a clash is seen
 only with something that fired in the same pass.
 
+**A name in a context is a fact.** Whether the firing that gave it still stands is not asked, for terms and
+closures alike, and cannot be seen from here: a name the caller always had looks the same. So where
+something can suppress that firing, do not put the name into a second context. Ask in one pass:
+
+- Apply each body that does not take the name at one place.
+- Apply each body that takes it at two places: one whose context has the name, with `when = has` the
+  giver's head, and one whose context lacks it, with `when = not (has …)` of that head. List the name in
+  `declared`: under `null`, a body that requires it is refused where it is lacking.
+- Give one head to all firings that give one value, and let `abnormal` name a policy alike at all these
+  places.
+- Unequal values have a head and a place each. A body that takes several such names has a place for each
+  combination of them, and none for a name it does not take. A place lacks a name under `not` of every
+  head that gives it.
+
+The model then decides, and says undefined where the program does not.
+
 **A closure behind a door rests on what its header names.** Nobody sees into a closure, so its
 registration identifier (`refId`'s `reads`) says what it read. Every name of its header that the context
 lacked, `x` in `{ desk, x ? null, ... }:`, counts as rested on, whatever the body did with it, and so does
@@ -422,7 +438,8 @@ read, and its place in the list the closure returned. Two equal declarations in 
 A list that changes with a name the closure reads gives other identities, because the name's source is in
 each, and a name the context lacks counts as absent there even where a source is stated for it. Reordering
 the list renames its firings and decides nothing. A declaration that the door marked with a `__mint` of
-its own keeps that identity, and rests on the header all the same.
+its own keeps that identity, and rests on the header all the same: marked or not, what `{ ... }:` returned
+is refused at a further pass, even if its body read nothing.
 
 ```nix
 r = instanceDeclarations {

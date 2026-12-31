@@ -95,7 +95,11 @@ let
   app = context: name: f: {
     body = genProgram.body {
       inherit name;
-      declared = null;
+      declared = [
+        "desk"
+        "x"
+        "y"
+      ];
       clauses = [ (clause (required f) (idOf name f)) ];
     };
     inherit context;
