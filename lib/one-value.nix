@@ -7,16 +7,20 @@
   identityOf,
   isExact,
   conservativeEq,
+  declaresSubject,
+  hasDeclaredSubject,
 }:
 let
   inherit (builtins)
     all
+    any
     attrValues
     foldl'
     isAttrs
     isFloat
     isFunction
     isList
+    isPath
     isString
     length
     tryEval
@@ -28,6 +32,7 @@ let
       r = tryEval v;
     in
     if r.success then r.value else other;
+  digest = kind: x: orElse null (hashIdentity kind [ "value" ] (_: x));
   isDerivation = v: (v.type or null) == "derivation" && v ? outPath;
 
   # What is left of `left` positions after a walk over `v`, 0 where they do not suffice or `v` is nested more
@@ -38,10 +43,10 @@ let
     let
       into = foldl' (reach (depth + 1)) (left - 1);
       members = orElse [ ] (
-        if isList v then
+        if isAttrs v then
+          (if isDerivation v then [ ] else attrValues v)
+        else if isList v then
           v
-        else if isAttrs v && !(isDerivation v) then
-          attrValues v
         else
           [ ]
       );
@@ -68,54 +73,74 @@ let
     orElse "throws" (
       if isFunction v then
         "function"
+      else if isAttrs v then
+        (if isDerivation v then shape v.outPath else builtins.mapAttrs (_: shape) v)
+      else if isList v then
+        map shape v
       # Beyond 2^53 `==` rounds an integer beside a float, and is not transitive: there the two are never equal.
       else if isFloat v && !(v < 9007199254740992.0 && v > -9007199254740992.0) then
         builtins.toJSON v
-      else if isList v then
-        map shape v
-      else if !(isAttrs v) then
-        (if builtins.isPath v then toString v else v)
-      else if isDerivation v then
-        shape v.outPath
+      else if isPath v then
+        toString v
       else
-        builtins.mapAttrs (_: shape) v
+        v
     );
+
+  # Whether the shape of `v` says all of it, so that two of one shape are one. It holds only what `plain` takes,
+  # no path and no function but one that a registry built, as it was built: Gen's own identity, the declared
+  # subject, says which that is, where the mint takes it. The mark for a function then stands for no other.
+  told =
+    v:
+    let
+      members = if isList v then v else attrValues v;
+    in
+    if isAttrs v && v ? __mint && declaresSubject v then
+      hasDeclaredSubject v
+      && plain v
+      && digest "supplied-construction" v.__mint.unmintable.subject != null
+    else if isAttrs v && !(isDerivation v) || isList v then
+      !(any isFunction members) && all told members
+    else
+      !(isPath v) && plain v;
 
   # What a value shows of itself. `key`: the digest of its identity where it has one of Gen (a minted one, or a
   # construction from a registry), else of its content, else of its shape; null for a function and for one past
   # the bound, which are like no other. Two values with other keys are not equal, so only values of one key are
-  # compared. `exact`: the key passes over nothing that a reader can tell apart. `sure`: one key is enough
-  # for `==`.
+  # compared. `exact`: the key passes over nothing that a reader can tell apart. `by`: what the key is of,
+  # "identity", "content" or "shape". One content is enough for `==`.
   evidenceOf =
     v:
     let
-      digest = kind: x: orElse null (hashIdentity kind [ "value" ] (_: x));
-      marked = orElse false (isAttrs v && v ? __mint);
-      minted = orElse null (
-        if marked && isExact (identityOf v) && isString v.__mint.minted then
-          "minted:${builtins.unsafeDiscardStringContext v.__mint.minted}"
+      marked = isAttrs v && v ? __mint;
+      minted =
+        if marked then
+          orElse null (
+            if isExact (identityOf v) && isString v.__mint.minted then
+              "minted:${builtins.unsafeDiscardStringContext v.__mint.minted}"
+            else
+              null
+          )
         else
-          null
-      );
-      subject = orElse null (if marked then v.__mint.unmintable.subject or null else null);
+          null;
+      subject = if marked then orElse null (v.__mint.unmintable.subject or null) else null;
       built = if subject == null then null else digest "supplied-construction" subject;
       content = if marked then null else digest "supplied-value" v;
-      of = key: exact: {
-        inherit key;
+      shaped = if bounded v then digest "supplied-shape" (shape v) else null;
+      of = by: key: exact: {
+        inherit by key;
         exact = orElse false exact;
-        sure = false;
       };
     in
     if orElse true (isFunction v) then
-      of null false
+      of "shape" null false
     else if minted != null then
-      of minted (bounded v && plain (removeAttrs v [ "__mint" ]))
+      of "identity" minted (bounded v && plain (removeAttrs v [ "__mint" ]))
     else if built != null then
-      of built (plain subject)
+      of "identity" built (plain subject)
     else if content != null then
-      of content (plain v) // { sure = true; }
+      of "content" content (plain v)
     else
-      of (if bounded v then digest "supplied-shape" (shape v) else null) false;
+      of "shape" shaped (shaped != null && told v);
   # Both take records `{ value; evidence; … }`, so that a value is walked once.
   proved =
     a: b:
@@ -123,7 +148,7 @@ let
     && b.evidence.exact
     && a.evidence.key == b.evidence.key
     && (
-      a.evidence.sure
+      a.evidence.by != "identity"
       # An identity says nothing of what was written over the value since.
       || orElse false (conservativeEq a.value b.value && shape a.value == shape b.value)
     );
@@ -131,7 +156,7 @@ let
     a: b:
     a.evidence.key != null
     && a.evidence.key == b.evidence.key
-    && (a.evidence.sure || bounded a.value && orElse false ([ a.value ] == [ b.value ]));
+    && (a.evidence.by == "content" || bounded a.value && orElse false ([ a.value ] == [ b.value ]));
 in
 {
   inherit evidenceOf proved alike;

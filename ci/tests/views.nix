@@ -57,6 +57,28 @@ let
     r = { x, ... }: [ (say (show x)) ];
     no = { desk, ... }: [ (strike struck) ];
   };
+  # How often a reader of `x` is fired where two bodies give it: 2 for one value, 3 for two.
+  readings =
+    x: y:
+    builtins.length (
+      builtins.filter (f: f.view.policy == "r") (
+        v.rowsOf (
+          v.settle 24 v.names null (
+            v.apps { } {
+              a = gave { inherit x; };
+              b = gave { x = y; };
+              r =
+                {
+                  desk,
+                  x ? null,
+                  ...
+                }:
+                [ (say (if x == null then "nobody" else "some")) ];
+            }
+          )
+        )
+      )
+    );
   # Both rows of a pair: the second struck, the first struck. `q` strikes nobody.
   pair =
     show: one: another:
@@ -258,6 +280,44 @@ in
     test-functions-in-a-set = cell [ "2" "3" ] (
       pair (x: applied x.f) { f = plain 1; } { f = plain 2; }
     );
+    test-registered-functions-in-a-set =
+      let
+        plus = n: { f = built "plus" { inherit n; }; };
+        noted = plus 1 // {
+          f = built "plus" { n = 1; } // {
+            note = "noted";
+          };
+        };
+      in
+      cell
+        [
+          (twice "2")
+          [
+            "2"
+            "3"
+          ]
+          [
+            "1"
+            "1.000000"
+          ]
+          [
+            "plain"
+            "noted"
+          ]
+          [
+            "2-3"
+            "2-4"
+          ]
+        ]
+        [
+          (pair (x: applied x.f) (plus 1) (plus 1))
+          (pair (x: applied x.f) (plus 1) (plus 2))
+          (pair (x: toString (x.f null)) { f = built "show" { s = 1; }; } { f = built "show" { s = 1.0; }; })
+          (pair (x: x.f.note or "plain") (plus 1) noted)
+          (pair (x: "${applied x.f}-${applied x.g}") (plus 1 // { g = plain 2; }) (
+            plus 1 // { g = plain 3; }
+          ))
+        ];
     test-registered-functions-over-a-strings-context = cell [ "with" "without" ] (
       pair (x: textOf (x null)) (built "show" { s = withContext; }) (built "show" { s = bare; })
     );
@@ -431,6 +491,20 @@ in
         ring applied (built "plus" { n = 2; })
         // {
           p = { x, ... }: [ (give { y = built "plus" x.args; }) ];
+        }
+      )
+    );
+    test-a-set-with-a-registered-function-built-anew-on-the-way = cell (twice "3 other") (
+      ask (
+        ring (x: applied x.f) { f = built "plus" { n = 2; }; }
+        // {
+          p = { x, ... }: [
+            (give {
+              y = {
+                f = built "plus" x.f.args;
+              };
+            })
+          ];
         }
       )
     );
@@ -663,29 +737,6 @@ in
 
     # Two givers of one value open one view, and two of unequal ones two.
     test-givers-of-one-value-open-one-view =
-      let
-        fired =
-          x: y:
-          builtins.length (
-            builtins.filter (f: f.view.policy == "r") (
-              v.rowsOf (
-                v.settle 24 v.names null (
-                  v.apps { } {
-                    a = gave { inherit x; };
-                    b = gave { x = y; };
-                    r =
-                      {
-                        desk,
-                        x ? null,
-                        ...
-                      }:
-                      [ (say (if x == null then "nobody" else "some")) ];
-                  }
-                )
-              )
-            )
-          );
-      in
       cell
         [
           2
@@ -694,11 +745,149 @@ in
           3
         ]
         [
-          (fired { a = 1; } { a = 1; })
-          (fired (built "plus" { n = 1; }) (built "plus" { n = 1; }))
-          (fired (T.term.lit 1) (T.term.lit 1))
-          (fired { a = 1; } { a = 2; })
+          (readings { a = 1; } { a = 1; })
+          (readings (built "plus" { n = 1; }) (built "plus" { n = 1; }))
+          (readings (T.term.lit 1) (T.term.lit 1))
+          (readings { a = 1; } { a = 2; })
         ];
+    # A registered function is known by its identity inside a set and a list too, each built apart here.
+    test-equal-sets-round-registered-functions-are-one-value =
+      let
+        plus = n: built "plus" { inherit n; };
+        same = value: readings (value null) (value null);
+      in
+      cell (builtins.genList (_: 2) 5) [
+        (same (_: {
+          f = plus 1;
+          k = 1;
+        }))
+        (same (_: {
+          a.b.f = plus 1;
+        }))
+        (same (_: [
+          1
+          [ (plus 1) ]
+        ]))
+        (same (_: {
+          f = plus 1;
+          g = built "show" { s = "a"; };
+        }))
+        (same (_: {
+          f = plus 1;
+          t = T.term.lit 1;
+        }))
+      ];
+    # Whatever the identity does not say keeps two values two: other arguments, other data, what the mint passes
+    # over in either, what was written over the function since, an opaque function in its place or beside it, and
+    # data that spells the mark of a function.
+    test-sets-round-registered-functions-that-differ-are-two-values =
+      let
+        plus = n: built "plus" { inherit n; };
+        f = plus 1;
+        noted = plus 1 // {
+          note = 1;
+        };
+        both = value: readings (value null) (value null);
+      in
+      cell (builtins.genList (_: 3) 16) [
+        (both (_: [
+          (plus 1)
+          (plain 1)
+        ]))
+        (readings { f = plus 1; } { f = plus 2; })
+        (readings { f = built "plus" { s = 1; }; } { f = built "show" { s = 1; }; })
+        (readings
+          {
+            inherit f;
+            k = 1;
+          }
+          {
+            inherit f;
+            k = 2;
+          }
+        )
+        (readings
+          {
+            inherit f;
+            k = 1;
+          }
+          {
+            inherit f;
+            k = 1.0;
+          }
+        )
+        (readings
+          {
+            inherit f;
+            k = withContext;
+          }
+          {
+            inherit f;
+            k = bare;
+          }
+        )
+        (readings
+          {
+            inherit f;
+            k = drv 1;
+          }
+          {
+            inherit f;
+            k = drv 2;
+          }
+        )
+        (readings
+          {
+            inherit f;
+            k = ./views.nix;
+          }
+          {
+            inherit f;
+            k = toString ./views.nix;
+          }
+        )
+        (readings
+          {
+            inherit f;
+            k = throw "read";
+          }
+          {
+            inherit f;
+            k = "throws";
+          }
+        )
+        (readings { f = built "show" { s = withContext; }; } { f = built "show" { s = bare; }; })
+        (readings { f = plus 1; } { f = noted; })
+        (readings { f = plus 1; } { f = plain 1; })
+        (readings
+          {
+            f = plus 1;
+            g = plain 1;
+          }
+          {
+            f = plus 1;
+            g = plain 1;
+          }
+        )
+        (readings
+          {
+            inherit f;
+            g = plain 1;
+          }
+          {
+            inherit f;
+            g = "function";
+          }
+        )
+        (both (_: {
+          f = built "show" { s = plain 1; };
+        }))
+        (both (_: {
+          f = noted // {
+            note = plain 1;
+          };
+        }))
+      ];
     # Two terms that hand on one value unread give one, also where the value shows nothing of itself.
     test-two-that-hand-on-one-value-give-one = cell 1 (
       builtins.length
@@ -905,6 +1094,44 @@ in
           (asked { x = taken.id; })
           (asked { })
         ];
+    # A set round a registered function shows which it is, where no `id` is stated.
+    test-a-whole-context-body-beside-a-set-round-a-registered-function =
+      let
+        set = n: { f = built "plus" { inherit n; }; };
+        before = v.settle 24 v.names null (
+          v.apps { } {
+            a = gave { x = set 1; };
+            b = gave { x = set 2; };
+          }
+        );
+        last = v.app {
+          context = {
+            desk = "d";
+            x = set 2;
+          };
+        } "w" (args: [ (say (applied args.x.f)) ]);
+      in
+      cell "3" (v.caught (builtins.head (v.both (v.solve (v.settle 24 v.names before [ last ])))));
+    # One that holds itself shows nothing, and is no abort.
+    test-a-whole-context-body-beside-a-set-that-holds-itself =
+      let
+        knot =
+          let
+            h = {
+              f = built "plus" { n = 1; };
+              me = h;
+            };
+          in
+          h;
+        before = v.settle 24 v.names null (v.apps { } { a = gave { x = knot; }; });
+        last = v.app {
+          context = {
+            desk = "d";
+            x = knot;
+          };
+        } "w" (_: [ (say "w") ]);
+      in
+      cell "refused" (v.caught (v.both (v.solve (v.settle 24 v.names before [ last ]))));
     # Where another body here holds the name from the same source, the context's own value stands beside it.
     test-a-whole-context-body-whose-context-had-the-name = cell [ "w" "w" ] (
       askWith
@@ -1351,6 +1578,29 @@ in
             r = { x, ... }: [ (say (if (builtins.tryEval x).success then toString x else "thrown")) ];
           })
         ];
+    # To see that two registered functions are one, neither is built: this registry ends the evaluation when it is
+    # asked for the function. Nor is the member of a set that no second body gives read.
+    test-a-registered-function-that-nobody-calls-is-not-built =
+      let
+        never = algebra.mkIntensional identity.hashIdentity {
+          revision = "1";
+          members.end = _: { }.unread;
+        } "end";
+      in
+      cell (twice "other took") (
+        ask (
+          two (_: "took") { f = never { n = 1; }; } { f = never { n = 1; }; } "one"
+          // {
+            alone = gave {
+              y = {
+                f = never { n = 1; };
+                k = { }.unread;
+              };
+            };
+            inherit other;
+          }
+        )
+      );
     # A refusal of the interpreter is handed back, and a further call hands it on.
     test-a-refusal-is-handed-back =
       let

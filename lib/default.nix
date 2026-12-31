@@ -109,7 +109,13 @@ let
       inherit (bodyAlgebra) groundInstancesCore readsOf;
       tm = T.term;
       values = import ./one-value.nix {
-        inherit (algebra) identityOf isExact conservativeEq;
+        inherit (algebra)
+          identityOf
+          isExact
+          conservativeEq
+          declaresSubject
+          hasDeclaredSubject
+          ;
         inherit (identity) hashIdentity;
       };
     };
