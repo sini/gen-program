@@ -1142,6 +1142,48 @@ in
           8
         ]
       );
+    # Nor with bodies that give the name they read, where each must not count its own: eight rules for each.
+    test-rules-do-not-multiply-with-givers-that-ask =
+      let
+        givers =
+          n:
+          builtins.listToAttrs (
+            builtins.genList (i: {
+              name = "g${toString i}";
+              value =
+                {
+                  x ? null,
+                  ...
+                }:
+                if x == null then [ (give { x = 1; }) ] else [ ];
+            }) n
+          );
+        settledFor = n: v.settle 24 v.names null (v.apps { } (givers n // { r = reader'; }));
+        reader' =
+          {
+            x ? null,
+            ...
+          }:
+          [ (say (if x == null then "none" else "some")) ];
+        rules = n: builtins.length (settledFor n).declarations;
+      in
+      cell
+        {
+          steps = [
+            8
+            8
+          ];
+          alone = "some";
+          two = " | none some";
+        }
+        {
+          steps = [
+            (rules 6 - rules 5)
+            (rules 12 - rules 11)
+          ];
+          alone = builtins.head (v.both (v.solve (settledFor 1)));
+          two = builtins.head (v.both (v.solve (settledFor 2)));
+        };
     # The same for values that `==` holds equal and nothing more is known: a step for each.
     test-rules-of-equal-values-grow-by-a-step =
       let

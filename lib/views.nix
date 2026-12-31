@@ -130,7 +130,6 @@ let
   # ── the views that are new ──
   # A body's own firings do not count for itself, so an entry stands before it only where somebody else gives
   # it, and is new to it where all of those came in the last call.
-  foreign = x: filter (g: g.app != x.key);
   stands = x: any (g: g.app != x.key);
   # The choices at `node` on top of those made before: `start.new` with everything, `start.old` with what is
   # new. Each is made once.
@@ -140,9 +139,9 @@ let
       acc: n:
       let
         here = filter (e: stands node.x e.givers) (inOrder (nameOf was.supply node.x.app.at n).entries);
-        new = filter (
-          e: stands node.x e.givers && all (g: g.round == was.round) (foreign node.x e.givers)
-        ) ((was.news.${node.x.app.at} or { }).${n} or [ ]);
+        new = filter (e: stands node.x e.givers && !(stands node.x e.older)) (
+          (was.news.${node.x.app.at} or { }).${n} or [ ]
+        );
         cross =
           picks: es:
           if picks == [ ] || es == [ ] then [ ] else concatMap (p: map (e: p // { ${n} = e; }) es) picks;
@@ -529,8 +528,7 @@ let
 
   # ── the conditions, over all that is given now ──
   # The bridge's own atoms, where a condition would name several heads: `any` of a list holds. Each view then
-  # has one rule, however many give a value. `for` is the body that asks, where it gives the name itself; its
-  # own firings do not count for it. A body that took its whole context counts them: nothing splits it.
+  # has one rule, however many give a value.
   prefix = "gen-program:";
   ruleOf = head: h: {
     inherit head;
@@ -550,59 +548,178 @@ let
         rules = map (ruleOf atom) heads;
       };
   heldBy = gs: attrNames (groupBy (g: bridge.headOf g.view) gs);
-  conditionsOf =
-    at: n: for:
+  # `atom`: one of `heads` holds, which says that some giver of `givers` does. `but`, by body, for those that ask and give: some giver that is not its
+  # own does. That one is met before it in the list of bodies or after it, and both are built by one step from
+  # the next, so the rules number the bodies and not their pairs.
+  othersOf =
+    of: asking: givers: heads:
     let
-      here = map (
-        e:
-        let
-          one = atomOf [ "holds" at e.tag for ] (
-            heldBy (if for == "" then e.givers else filter (g: g.app != for) e.givers)
+      byApp = groupBy (g: g.app) givers;
+      names = attrNames byApp;
+      last = length names - 1;
+      own = map (
+        name:
+        atomOf (
+          of
+          ++ [
+            "of"
+            name
+          ]
+        ) (heldBy byApp.${name})
+      ) names;
+      ownAt = i: (builtins.elemAt own i).atom;
+      before =
+        i:
+        if i == 0 then
+          null
+        else if i == 1 then
+          ownAt 0
+        else
+          prefix
+          + toJSON (
+            of
+            ++ [
+              "before"
+              i
+            ]
           );
-        in
-        {
-          inherit (e) tag group;
-          inherit (one) atom rules;
-        }
-      ) listed.${at}.${n};
-      there = filter (e: e.atom != null) here;
-      # Of values that `==` holds equal a reader is handed the first that holds: `upTo` says that this one or one
-      # before it does, by one step from the one before.
-      chains = map (
-        es:
-        let
-          upTo =
-            i:
-            if i == 0 then
-              (head es).atom
-            else
-              prefix
-              + toJSON [
-                "upTo"
-                at
-                (builtins.elemAt es i).tag
-                for
-              ];
-        in
-        prelude.imap0 (i: e: {
-          name = e.tag;
-          value = [ (tm.has e.atom) ] ++ (if i == 0 then [ ] else [ (tm.not (tm.has (upTo (i - 1)))) ]);
-          rules =
-            if i == 0 || i + 1 == length es then
-              [ ]
-            else
-              map (ruleOf (upTo i)) [
-                e.atom
-                (upTo (i - 1))
-              ];
-        }) es
-      ) (attrValues (groupBy (e: e.group) there));
-      given = atomOf [ "given" at n for ] (map (e: e.atom) there);
+      after =
+        i:
+        if i == last then
+          null
+        else if i == last - 1 then
+          ownAt last
+        else
+          prefix
+          + toJSON (
+            of
+            ++ [
+              "after"
+              i
+            ]
+          );
+      but = listToAttrs (
+        prelude.imap0 (i: name: {
+          inherit name;
+          value =
+            atomOf
+              (
+                of
+                ++ [
+                  "but"
+                  name
+                ]
+              )
+              (
+                filter (h: h != null) [
+                  (before i)
+                  (after i)
+                ]
+              );
+        }) names
+      );
+      all = atomOf of heads;
+      asks = filter (name: byApp ? ${name}) asking;
     in
     {
-      base = if given.atom == null then [ ] else [ (tm.not (tm.has given.atom)) ];
-      value = listToAttrs (concatLists chains);
-      rules = given.rules ++ concatMap (e: e.rules) (there ++ concatLists chains);
+      inherit but;
+      inherit (all) atom;
+      rules =
+        all.rules
+        ++ (
+          if asks == [ ] then
+            [ ]
+          else
+            concatMap (o: o.rules) (own ++ map (name: but.${name}) asks)
+            ++ concatMap (
+              i:
+              map (ruleOf (before i)) [
+                (before (i - 1))
+                (ownAt (i - 1))
+              ]
+              ++ map (ruleOf (after (last - i))) [
+                (after (last - i + 1))
+                (ownAt (last - i + 1))
+              ]
+            ) (builtins.genList (i: i + 2) (if last < 2 then 0 else last - 1))
+        );
+    };
+  # The conditions on one name, for each of `asking`: a body that gives the name itself, whose own firings do
+  # not count for it, or "" for all others and for one that took its whole context, which nothing splits.
+  conditionsOf =
+    at: n: asking:
+    let
+      es = map (
+        e: othersOf [ "holds" at e.tag ] asking e.givers (heldBy e.givers) // { inherit (e) tag group; }
+      ) listed.${at}.${n};
+      # One entry says of the name what it says of itself.
+      given =
+        if length es == 1 then
+          head es // { rules = [ ]; }
+        else
+          othersOf [ "given" at n ] asking (concatMap (e: e.givers) listed.${at}.${n}) (map (e: e.atom) es);
+      # Of values that `==` holds equal a reader is handed the first that holds: `upTo` says that this one or one
+      # before it does, by one step from the one before.
+      chainsFor =
+        for:
+        concatMap
+          (
+            es:
+            let
+              upTo =
+                i:
+                if i == 0 then
+                  (head es).atom
+                else
+                  prefix
+                  + toJSON [
+                    "upTo"
+                    at
+                    (builtins.elemAt es i).tag
+                    for
+                  ];
+            in
+            prelude.imap0 (i: e: {
+              name = e.tag;
+              value = [ (tm.has e.atom) ] ++ (if i == 0 then [ ] else [ (tm.not (tm.has (upTo (i - 1)))) ]);
+              rules =
+                if i == 0 || i + 1 == length es then
+                  [ ]
+                else
+                  map (ruleOf (upTo i)) [
+                    e.atom
+                    (upTo (i - 1))
+                  ];
+            }) es
+          )
+          (
+            attrValues (
+              groupBy (e: e.group) (
+                filter (e: e.atom != null) (
+                  map (e: {
+                    inherit (e) tag group;
+                    atom = if e.but ? ${for} then e.but.${for}.atom else e.atom;
+                  }) es
+                )
+              )
+            )
+          );
+      by = prelude.genAttrs asking (
+        for:
+        let
+          chains = chainsFor for;
+          any' = if given.but ? ${for} then given.but.${for}.atom else given.atom;
+        in
+        {
+          base = if any' == null then [ ] else [ (tm.not (tm.has any')) ];
+          value = listToAttrs chains;
+          rules = concatMap (e: e.rules) chains;
+        }
+      );
+    in
+    {
+      inherit by;
+      rules = given.rules ++ concatMap (e: e.rules) (es ++ attrValues by);
     };
   appsAt = groupBy (x: x.app.at) (attrValues apps);
   # By place and name, for each that asks: the bodies that read the name, and those that took all.
@@ -618,12 +735,10 @@ let
         gives = groupBy (g: g.app) (concatMap (e: e.givers) es);
         readers = map (node: if gives ? ${node.x.key} then node.x.key else "") (read.${n} or [ ]);
       in
-      prelude.genAttrs (attrNames (groupBy (for: for) (all' ++ readers))) (conditionsOf at n)
+      conditionsOf at n (attrNames (groupBy (for: for) (all' ++ readers)))
     ) (if all' == [ ] then builtins.intersectAttrs read here else here)
   ) listed;
-  ownAtoms = concatMap (
-    here: concatMap (fors: concatMap (c: c.rules) (attrValues fors)) (attrValues here)
-  ) (attrValues asked);
+  ownAtoms = concatMap (here: concatMap (c: c.rules) (attrValues here)) (attrValues asked);
   waysOf =
     x:
     let
@@ -631,7 +746,7 @@ let
       conditions =
         n:
         let
-          fors = asked.${x.app.at}.${n};
+          fors = asked.${x.app.at}.${n}.by;
         in
         if x.whole then fors."" else fors.${x.key} or fors."";
       base = n: [ (conditions n).base ];
@@ -718,7 +833,7 @@ let
               g
               // {
                 # A body that reads the name must not find its own firing under another's head.
-                entry = if (asked.${g.at}.${g.n} or { }) ? ${g.app} then "${e.tag} by ${g.app}" else e.tag;
+                entry = if (asked.${g.at}.${g.n}.by or { }) ? ${g.app} then "${e.tag} by ${g.app}" else e.tag;
               }
             ) e.givers
           ) (concatMap (here: concatLists (attrValues here)) (attrValues listed))
@@ -796,7 +911,13 @@ else
           let
             name = find supply at n;
           in
-          map (look name.entries) (attrNames name.landed)
+          map (
+            t:
+            let
+              e = look name.entries t;
+            in
+            e // { older = filter (g: g.round != was.round + 1) e.givers; }
+          ) (attrNames name.landed)
         ) (groupBy (g: g.n) here)
       ) (groupBy (g: g.at) (givers ++ settled.moved));
     };
