@@ -264,6 +264,60 @@ in
     test-registered-functions-over-an-integer-and-a-float = cell [ "1" "1.000000" ] (
       pair (x: toString (x null)) (built "show" { s = 1; }) (built "show" { s = 1.0; })
     );
+    # A minted value: its identity passes over a float and a context, and over what was written over it since.
+    test-minted-terms-that-differ-in-what-the-mint-passes-over =
+      let
+        inherit (T.term) lit;
+      in
+      cell
+        [
+          [
+            "1"
+            "1.000000"
+          ]
+          [
+            "with"
+            "without"
+          ]
+          [
+            "plain"
+            "noted"
+          ]
+        ]
+        [
+          (pair (x: toString x.value) (lit 1) (lit 1.0))
+          (pair (x: textOf x.value) (lit withContext) (lit bare))
+          (pair (x: x.note or "plain") (lit 1) (lit 1 // { note = "noted"; }))
+        ];
+    # What cannot be compared is a value of its own, never the end of the evaluation: a value of Gen without an
+    # identity, one whose mark is no mark, one that holds itself, one nested past the bound.
+    test-what-cannot-be-compared-is-no-abort =
+      let
+        entity = name: {
+          inherit name;
+          users.tux.host = entity name;
+        };
+        knot =
+          let
+            h = {
+              name = "h";
+              users.tux.host = h;
+            };
+          in
+          h;
+        nested = n: if n == 0 then v: v else { a = nested (n - 1); };
+        asked = one: another: ask (two (_: "read") one another "one" // { inherit other; });
+      in
+      cell (builtins.genList (_: twice "other read") 8) [
+        (asked (T.term.lit 9007199254740992.0) (T.term.lit 9007199254740992.0))
+        (asked (T.term.lit (z: z)) (T.term.lit (z: z)))
+        (asked { __mint = "none"; } { __mint = "none"; })
+        (asked { __mint.minted = 5; } { __mint.minted = 5; })
+        (asked (entity "h") (entity "h"))
+        (asked knot knot)
+        (asked (nested 2500) (nested 2500))
+        (asked { a = throw "read"; } { a = 1; })
+      ];
     test-registered-functions-over-other-arguments = cell [ "3" "5" ] (
       pair applied (built "plus" { n = 2; }) (built "plus" { n = 4; })
     );
@@ -624,11 +678,13 @@ in
         [
           2
           2
+          2
           3
         ]
         [
           (fired { a = 1; } { a = 1; })
           (fired (built "plus" { n = 1; }) (built "plus" { n = 1; }))
+          (fired (T.term.lit 1) (T.term.lit 1))
           (fired { a = 1; } { a = 2; })
         ];
     # Two terms that hand on one value unread give one, also where the value shows nothing of itself.
@@ -1000,6 +1056,114 @@ in
             (asked byValue one)
           ];
         };
+
+    # A head by value that two bodies share tells one of them of its own firing, where it reads the name.
+    test-a-shared-head-of-a-body-that-reads-the-name-is-refused =
+      let
+        bodies = {
+          a =
+            {
+              desk,
+              x ? null,
+              ...
+            }:
+            [
+              (give { x = 1; })
+              (say "sees-${toString x}")
+            ];
+          b = gave { x = 1; };
+          c = gave { x = 2; };
+          no = { desk, ... }: [ (strike "b") ];
+        };
+        byValue =
+          f:
+          if f.ctor == "member" then
+            {
+              head = "x=${toString f.payload.x}@${f.at}";
+              relata = [ ];
+            }
+          else
+            v.names.fact f;
+        asked =
+          fact:
+          v.caught (
+            v.both (v.solve (v.settle 24 (v.names // { inherit fact; }) null (v.placesOf { } bodies)))
+          );
+      in
+      cell
+        {
+          value = "refused";
+          firing = [
+            "sees-2"
+            "sees-1 sees-2"
+          ];
+        }
+        {
+          value = asked byValue;
+          firing = asked v.names.fact;
+        };
+    # A view has one rule, however many give a value: three names, each given alike by `n` bodies.
+    test-rules-do-not-multiply-with-givers =
+      let
+        givers =
+          n:
+          builtins.listToAttrs (
+            builtins.concatMap (
+              i:
+              map
+                (name: {
+                  name = "g${toString i}${name}";
+                  value = gave { ${name} = 1; };
+                })
+                [
+                  "x"
+                  "y"
+                  "z"
+                ]
+            ) (builtins.genList (i: i) n)
+          );
+        r =
+          {
+            x ? null,
+            y ? null,
+            z ? null,
+            ...
+          }:
+          [ (say "r") ];
+        rules =
+          n:
+          builtins.length (v.settle 24 v.names null (v.apps { } (givers n // { inherit r; }))).declarations;
+      in
+      cell [ 11 20 32 56 ] (
+        map rules [
+          1
+          2
+          4
+          8
+        ]
+      );
+    # The same for values that `==` holds equal and nothing more is known: a step for each.
+    test-rules-of-equal-values-grow-by-a-step =
+      let
+        givers =
+          n:
+          builtins.listToAttrs (
+            builtins.genList (i: {
+              name = "g${toString i}";
+              value = gave { x = drv 1; };
+            }) n
+          );
+        rules =
+          n:
+          builtins.length
+            (v.settle 24 v.names null (v.apps { } (givers n // { inherit reader; }))).declarations;
+      in
+      cell
+        [ 5 5 ]
+        [
+          (rules 5 - rules 4)
+          (rules 9 - rules 8)
+        ];
 
     # ── with `suppliedFact` ──
     # A given name is supplied while its giver holds, and never a fact of the context it was handed on in.

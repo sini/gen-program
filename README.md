@@ -507,26 +507,41 @@ inside a body takes counts as read by the body.
 - `prior` is the result of the call before. `applications` are only those it does not hold.
 - A name can have several values that hold. A body that takes it is then fired for each, and all are told.
 
-A body with *n* names is fired once for each combination: 2ⁿ times with one value a name, 3ⁿ with two. Any of
-these firings may suppress a giver, so none can be left out.
+A body with *n* names is fired once for each combination: 2ⁿ times where each name has one value, 3ⁿ with
+two. Any of these firings may suppress a giver, so none can be left out. A combination has one rule, however
+many bodies give a value.
 
 So a body meets every value that is given at its place, also one whose giver turns out to be suppressed. It must
 cope with each, as must a `fact` that reads the payload: an error there ends the call, although that view would
 not have held. A value that nobody reads is not opened.
 
-**What `fact` must say.** The head of a giver stands for "this firing gives its names here". Use one head for
-each place, name and value; `v.firing` does that. A head that also stands for a firing that gives another
-name, another value, the name at another place, or nothing at all, is refused. A firing that gives two names
-has one head for both: give each such name by a member of its own if one can hold without the other.
+**What `fact` must say.** The head of a giver stands for "this firing gives its names here". Use `v.firing` in
+it. One head for several firings is right only if they give the same entry of `supplied`, at one place, and
+none of their bodies reads the name. Any other shared head is refused: it would call a name given where only
+another name, another value, another place or nothing at all is given, or tell a body of its own value. A
+firing that gives two names has one head for both: give each such name by a member of its own if one can hold
+without the other.
+
+Heads that begin with `gen-program:` are refused, because the bridge names atoms of its own so: one that says
+"some giver of this value holds" where there are several, and the like. They stand among the declarations
+and in the model's `trueAtoms`. Do not read them: neither their names nor their number is promised. `firings`
+and `supplied` do not have them.
 
 **One value or two.** Two givers open one view only where something shows that they give one value: a body of
 terms hands a name on as it read it; both values carry an identity of Gen, a minted one or a construction of
 `mkIntensional`; both have the same content; or `==` holds them equal and the later giver cannot hold without
-the earlier one. The third does not count for a value with a float or a string with context in it, and neither
-does the second for such an argument, because `==` cannot tell those apart and a reader can. An integer of 2^53 or
-beyond and a float are never taken for equal here, because `==` rounds the integer. Where `==` holds
-two values equal and nothing more is known (two derivations with one `outPath`), a reader is told the first
-whose giver holds. No function is ever called to compare it. Where a value was written is not part of it.
+the earlier one. The second and the third do not count for a value that has a float, a string with context
+or a derivation in it, in the arguments of a construction or anywhere in a minted value, because `==` and the
+mint pass over what tells those apart and a reader does not. The second does not count either where something
+was written over a minted value since. Where `==` holds two values equal and nothing more is known (two
+derivations with one `outPath`), a reader is told the first whose giver holds. An integer of 2^53 or beyond
+and a float are never taken for equal here, because `==` rounds the integer. No function is ever called to
+compare it. Where a value was written is not part of it.
+
+A value without a digest is compared only down to 256 levels and 4096 positions. One that reaches past that,
+as an entity does whose member points back to it, is a value of its own for each closure that gives it: two
+such bodies have their readers fired twice, and handed round in a circle it does not settle. Give it from one
+body, or hand it on by terms.
 
 Three limits, each with its way out:
 

@@ -131,6 +131,7 @@ let
   # A body's own firings do not count for itself, so an entry stands before it only where somebody else gives
   # it, and is new to it where all of those came in the last call.
   foreign = x: filter (g: g.app != x.key);
+  stands = x: any (g: g.app != x.key);
   # The choices at `node` on top of those made before: `start.new` with everything, `start.old` with what is
   # new. Each is made once.
   choices =
@@ -138,11 +139,10 @@ let
     (foldl' (
       acc: n:
       let
-        stands = filter (e: foreign node.x e.givers != [ ]);
-        here = stands (inOrder (nameOf was.supply node.x.app.at n).entries);
-        new = filter (e: all (g: g.round == was.round) (foreign node.x e.givers)) (
-          stands ((was.news.${node.x.app.at} or { }).${n} or [ ])
-        );
+        here = filter (e: stands node.x e.givers) (inOrder (nameOf was.supply node.x.app.at n).entries);
+        new = filter (
+          e: stands node.x e.givers && all (g: g.round == was.round) (foreign node.x e.givers)
+        ) ((was.news.${node.x.app.at} or { }).${n} or [ ]);
         cross =
           picks: es:
           if picks == [ ] || es == [ ] then [ ] else concatMap (p: map (e: p // { ${n} = e; }) es) picks;
@@ -275,7 +275,9 @@ let
   # Each firing's ways to come about: the entries that were taken, one list for each view it fired in.
   ways = add was.ways (length (attrNames byFiring)) (
     mapAttrs (
-      id: rs: orNone (look was.ways id) ++ map (r: map (e: e.tag) (attrValues (taken r.x.picks))) rs
+      id: rs:
+      orNone (look was.ways id)
+      ++ map (r: map (e: { inherit (e) n tag; }) (attrValues (taken r.x.picks))) rs
     ) byFiring
   );
   givers = prelude.imap0 (i: g: g // { rank = was.count + i; }) (
@@ -319,15 +321,18 @@ let
   );
 
   # ── one value or two: the entries of a name ──
-  # What a name holds. `entries` by tag; `index` from what a value shows of itself to the tags that show it, read
-  # only once a second giver comes; `origins` from an origin to the entry that has it from elsewhere; of the last
-  # call the entries that got a giver, `landed`, and the givers that leant.
+  # What a name holds. `entries` by tag; `index` from what a value shows of itself to the entry that shows no more
+  # and no less, `exact`, and to the groups of those that `==` holds equal, each by its first and its last; it is
+  # read only once a second giver comes. `origins` from an origin to the entry that has it from elsewhere. Of
+  # the last call the entries that got a giver, `landed`, whether one of them was there, `joined`, and the
+  # givers that leant.
   unknown = {
     entries = null;
     index = null;
     origins = { };
     round = 0;
     landed = { };
+    joined = false;
     leant = [ ];
   };
   nameOf =
@@ -336,7 +341,24 @@ let
       name = find supply at n;
     in
     if name == null then unknown else name;
-  inOrder = entries: builtins.sort (a: b: a.rank < b.rank) (attrValues (whole entries));
+  inOrder' = builtins.sort (a: b: a.rank < b.rank);
+  inOrder = entries: inOrder' (attrValues (whole entries));
+  # The entries that the ways to `g` lead through, `on` the end of a way.
+  cone =
+    supply: g: on:
+    builtins.genericClosure {
+      startSet = map (e: e // { key = e.tag; }) (concatLists (look ways g.id));
+      operator =
+        e:
+        if e.tag == on then
+          [ ]
+        else
+          concatMap (h: map (e: e // { key = e.tag; }) (concatLists (look ways h.id)))
+            (entryOf supply g.at e).givers;
+    };
+  entryOf =
+    supply: at: e:
+    look (find supply at e.n).entries e.tag;
   # Whether `g` can hold only if the entry `on` does: with `on` taken out, no way leads to it. The ways are
   # rules without a negation, so what can come about is their least model.
   rests =
@@ -347,21 +369,43 @@ let
         if e.tag == on then
           [ ]
         else
-          concatMap (h: map (pos: scope.mkRule { inherit pos; } e.tag) (look ways h.id)) e.givers
-      ) (concatMap (name: attrValues (whole name.entries)) (attrValues (whole (supply.${g.at} or null))));
+          concatMap (h: map (way: scope.mkRule { pos = map (t: t.tag) way; } e.tag) (look ways h.id))
+            (entryOf supply g.at e).givers
+      ) (cone supply g on);
       possible = (scope.leastModel { } (scope.mkProgram rules)).derived;
     in
-    !(any (all (t: possible ? ${t})) (look ways g.id));
+    !(any (all (t: possible ? ${t.tag})) (look ways g.id));
   # The entry that `g` joins, else one of its own. An entry stays once it is there, so a tag always names one.
   place =
     supply: name: g:
     let
       entry = look name.entries;
+      inherit (g.evidence) key;
       origin = if entry g.origin != null then g.origin else name.origins.${g.origin} or null;
-      peers = if name.entries == null then [ ] else orNone (look name.index g.evidence.key);
-      same = filter (t: values.proved (entry t) g) peers;
-      equal = filter (t: values.alike g (entry t)) peers;
-      lean = filter (rests supply g) equal;
+      seen = if name.entries == null || key == null then null else look name.index key;
+      peers =
+        if seen == null then
+          {
+            exact = null;
+            groups = [ ];
+          }
+        else
+          seen;
+      equal = filter (p: values.alike g (entry p.first)) peers.groups;
+      group = if equal == [ ] then null else head equal;
+      lean =
+        if group == null then
+          [ ]
+        else
+          filter (rests supply g) (
+            map (e: e.tag) (
+              inOrder' (
+                filter (e: e != null && e.group == group.first) (
+                  map (e: if e.n == g.n then entry e.tag else null) (cone supply g null)
+                )
+              )
+            )
+          );
       join =
         tag: g:
         name
@@ -374,13 +418,14 @@ let
           landed = name.landed // {
             ${tag} = null;
           };
+          joined = true;
           leant = if g ? on then name.leant ++ [ g ] else name.leant;
         };
     in
     if origin != null then
       join origin g
-    else if same != [ ] then
-      join (head same) g
+    else if peers.exact != null && values.proved (entry peers.exact) g then
+      join peers.exact g
     else if lean != [ ] then
       join (head lean) (g // { on = head lean; })
     else
@@ -389,13 +434,19 @@ let
         entries = add name.entries 1 {
           ${g.tag} = g // {
             givers = [ g ];
-            # The entries before it that `==` holds equal: a reader is handed the first that holds.
-            before = equal;
+            group = if group == null then g.tag else group.first;
           };
         };
-        index = add name.index 1 {
-          ${g.evidence.key} = peers ++ [ g.tag ];
-        };
+        index =
+          if key == null then
+            name.index
+          else
+            add name.index 1 {
+              ${key} = {
+                exact = if peers.exact == null && g.evidence.exact then g.tag else peers.exact;
+                groups = if group == null then peers.groups ++ [ { first = g.tag; } ] else peers.groups;
+              };
+            };
         origins = if g.origin == g.tag then name.origins else name.origins // { ${g.origin} = g.tag; };
         landed = name.landed // {
           ${g.tag} = null;
@@ -417,16 +468,24 @@ let
           // {
             round = was.round + 1;
             landed = if name.round == was.round + 1 then name.landed else { };
+            joined = false;
             leant = [ ];
           }
         )
       ) gs;
-      leant =
-        leaning
-        ++ concatMap (
-          here: concatMap (n: (find placed (head here).at n).leant) (attrNames (groupBy (g: g.n) here))
-        ) (attrValues (groupBy (g: g.at) gs));
-      parted = builtins.partition (g: rests placed g g.on) leant;
+      touched = concatMap (here: map (find placed (head here).at) (attrNames (groupBy (g: g.n) here))) (
+        attrValues (groupBy (g: g.at) gs)
+      );
+      leant = leaning ++ concatMap (name: name.leant) touched;
+      # A way to an entry that was there is new only where that entry, or a firing, came about once more.
+      parted =
+        if again == [ ] && !(any (name: name.joined) touched) then
+          {
+            right = leant;
+            wrong = [ ];
+          }
+        else
+          builtins.partition (g: rests placed g g.on) leant;
       without =
         name: wrong:
         name
@@ -469,32 +528,119 @@ let
   listed = mapAttrs (_: mapAttrs (_: name: inOrder name.entries)) known;
 
   # ── the conditions, over all that is given now ──
-  headsOf = gs: prelude.unique (map (g: bridge.headOf g.view) gs);
-  none = gs: map (h: tm.not (tm.has h)) (headsOf gs);
+  # The bridge's own atoms, where a condition would name several heads: `any` of a list holds. Each view then
+  # has one rule, however many give a value. `for` is the body that asks, where it gives the name itself; its
+  # own firings do not count for it. A body that took its whole context counts them: nothing splits it.
+  prefix = "gen-program:";
+  ruleOf = head: h: {
+    inherit head;
+    relata = [ ];
+    when = tm.has h;
+  };
+  atomOf =
+    of: heads:
+    if length heads < 2 then
+      {
+        atom = if heads == [ ] then null else head heads;
+        rules = [ ];
+      }
+    else
+      rec {
+        atom = prefix + toJSON of;
+        rules = map (ruleOf atom) heads;
+      };
+  heldBy = gs: attrNames (groupBy (g: bridge.headOf g.view) gs);
+  conditionsOf =
+    at: n: for:
+    let
+      here = map (
+        e:
+        let
+          one = atomOf [ "holds" at e.tag for ] (
+            heldBy (if for == "" then e.givers else filter (g: g.app != for) e.givers)
+          );
+        in
+        {
+          inherit (e) tag group;
+          inherit (one) atom rules;
+        }
+      ) listed.${at}.${n};
+      there = filter (e: e.atom != null) here;
+      # Of values that `==` holds equal a reader is handed the first that holds: `upTo` says that this one or one
+      # before it does, by one step from the one before.
+      chains = map (
+        es:
+        let
+          upTo =
+            i:
+            if i == 0 then
+              (head es).atom
+            else
+              prefix
+              + toJSON [
+                "upTo"
+                at
+                (builtins.elemAt es i).tag
+                for
+              ];
+        in
+        prelude.imap0 (i: e: {
+          name = e.tag;
+          value = [ (tm.has e.atom) ] ++ (if i == 0 then [ ] else [ (tm.not (tm.has (upTo (i - 1)))) ]);
+          rules =
+            if i == 0 || i + 1 == length es then
+              [ ]
+            else
+              map (ruleOf (upTo i)) [
+                e.atom
+                (upTo (i - 1))
+              ];
+        }) es
+      ) (attrValues (groupBy (e: e.group) there));
+      given = atomOf [ "given" at n for ] (map (e: e.atom) there);
+    in
+    {
+      base = if given.atom == null then [ ] else [ (tm.not (tm.has given.atom)) ];
+      value = listToAttrs (concatLists chains);
+      rules = given.rules ++ concatMap (e: e.rules) (there ++ concatLists chains);
+    };
+  appsAt = groupBy (x: x.app.at) (attrValues apps);
+  # By place and name, for each that asks: the bodies that read the name, and those that took all.
+  asked = mapAttrs (
+    at: here:
+    let
+      all' = if any (x: x.whole) appsAt.${at} then [ "" ] else [ ];
+      read = whole (waiting.${at} or null);
+    in
+    mapAttrs (
+      n: es:
+      let
+        gives = groupBy (g: g.app) (concatMap (e: e.givers) es);
+        readers = map (node: if gives ? ${node.x.key} then node.x.key else "") (read.${n} or [ ]);
+      in
+      prelude.genAttrs (attrNames (groupBy (for: for) (all' ++ readers))) (conditionsOf at n)
+    ) (if all' == [ ] then builtins.intersectAttrs read here else here)
+  ) listed;
+  ownAtoms = concatMap (
+    here: concatMap (fors: concatMap (c: c.rules) (attrValues fors)) (attrValues here)
+  ) (attrValues asked);
   waysOf =
     x:
     let
       here = listed.${x.app.at} or { };
-      # For a body that took its whole context its own firings count: nothing splits it.
-      theirs = if x.whole then (gs: gs) else foreign x;
-      baseOf = n: [ (none (concatMap (e: theirs e.givers) here.${n})) ];
-      valueOf =
+      conditions =
+        n:
+        let
+          fors = asked.${x.app.at}.${n};
+        in
+        if x.whole then fors."" else fors.${x.key} or fors."";
+      base = n: [ (conditions n).base ];
+      value =
         n: tag:
         let
-          e = look known.${x.app.at}.${n}.entries tag;
+          c = (conditions n).value;
         in
-        map (
-          h:
-          [ (tm.has h) ]
-          ++ none (concatMap (b: theirs (look known.${x.app.at}.${n}.entries b).givers) e.before)
-        ) (headsOf (theirs e.givers));
-      # Built once for each name of the header; none for a name that the body does not read.
-      read = prelude.genAttrs x.reads (n: {
-        base = baseOf n;
-        value = mapAttrs (tag: _: valueOf n tag) (whole known.${x.app.at}.${n}.entries);
-      });
-      base = n: read.${n}.base or (baseOf n);
-      value = n: tag: read.${n}.value.${tag} or (valueOf n tag);
+        if c ? ${tag} then [ c.${tag} ] else [ ];
       # The whole context held `n`: which entry was it?
       held =
         n:
@@ -510,12 +656,8 @@ let
           brought =
             source != null
             && any (
-              o:
-              !o.whole
-              && o.app.at == x.app.at
-              && o.app.context ? ${n}
-              && (o.app.sources or { }).${n} or null == source
-            ) (attrValues apps);
+              o: !o.whole && o.app.context ? ${n} && (o.app.sources or { }).${n} or null == source
+            ) appsAt.${x.app.at};
         in
         if stated != [ ] then
           value n (head stated).tag
@@ -547,10 +689,7 @@ let
     x:
     if x.whole then removeAttrs x.app.context (attrNames (known.${x.app.at} or { })) else x.app.context;
   given = mapAttrs (
-    at: here:
-    removeAttrs here (
-      concatMap (x: if x.app.at == at then attrNames (broughtBy x) else [ ]) (attrValues apps)
-    )
+    at: here: removeAttrs here (concatMap (x: attrNames (broughtBy x)) appsAt.${at})
   ) listed;
   assembled = bridge.assemble allRows {
     applications = attrValues apps;
@@ -572,9 +711,17 @@ let
       # the same; else a reader of one would be answered by the other.
       gives = mapAttrs (_: map (g: g.entry)) (
         groupBy (g: g.id) (
-          concatMap (e: map (g: g // { entry = e.tag; }) e.givers) (
-            concatMap (here: concatLists (attrValues here)) (attrValues listed)
-          )
+          concatMap (
+            e:
+            map (
+              g:
+              g
+              // {
+                # A body that reads the name must not find its own firing under another's head.
+                entry = if (asked.${g.at}.${g.n} or { }) ? ${g.app} then "${e.tag} by ${g.app}" else e.tag;
+              }
+            ) e.givers
+          ) (concatMap (here: concatLists (attrValues here)) (attrValues listed))
         )
       );
       coordinates =
@@ -588,13 +735,16 @@ let
           at:
           concatMap (
             n:
-            map (h: coordinate n at // { when = tm.has h; }) (
-              headsOf (concatMap (e: e.givers) given.${at}.${n})
-            )
+            map (h: coordinate n at // { when = tm.has h; }) (heldBy (concatMap (e: e.givers) given.${at}.${n}))
           ) (attrNames given.${at})
         ) (attrNames given);
     };
   };
+  unsettled = throw "${who}: not settled: this call fired new views of ${
+    builtins.concatStringsSep ", " (
+      prelude.unique (map (v: "'${v.x.app.body.name}' at '${v.x.app.at}'") views)
+    )
+  }. Call again with this result as `prior` until `settled`; until then `firings` and `supplied` say what may hold, and nothing says what does";
 in
 # A refusal is handed back as it is, also to a caller who goes on calling.
 if prior.refused or false then
@@ -607,14 +757,12 @@ else
     inherit (assembled) firings;
     # Views that are only opened are no answer.
     declarations =
-      if views == [ ] then
-        assembled.declarations
+      if views != [ ] then
+        unsettled
+      else if any (d: prelude.hasPrefix prefix d.head) assembled.declarations then
+        throw "${who}: a namer gave a head that begins with '${prefix}', which is how the bridge names atoms of its own; begin it otherwise"
       else
-        throw "${who}: not settled: this call fired new views of ${
-          builtins.concatStringsSep ", " (
-            prelude.unique (map (v: "'${v.x.app.body.name}' at '${v.x.app.at}'") views)
-          )
-        }. Call again with this result as `prior` until `settled`; until then `firings` and `supplied` say what may hold, and nothing says what does";
+        assembled.declarations ++ ownAtoms;
     supplied = mapAttrs (
       _:
       mapAttrs (

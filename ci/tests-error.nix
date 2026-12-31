@@ -410,6 +410,19 @@ in
         (genProgram.instanceDeclarations (views.names // { prior = r; }) apps).settled;
       expectedError.msg = exactly "${bridgeWho}: 'pin' is applied twice at 'p'; an application is identified by its policy and its context identifier, and two presentations of one are refused because nothing shows them to be one without comparing context values";
     };
+    test-views-refuse-a-head-that-begins-as-the-bridges-own = {
+      expr =
+        (views.settle 9 (
+          views.names
+          // {
+            fact = _: {
+              head = "gen-program:mine";
+              relata = [ ];
+            };
+          }
+        ) null (views.apps { } { pin = { desk, ... }: [ (views.say "s") ]; })).declarations;
+      expectedError.msg = exactly "${bridgeWho}: a namer gave a head that begins with 'gen-program:', which is how the bridge names atoms of its own; begin it otherwise";
+    };
     test-views-refuse-a-prior-of-other-kinds = {
       expr =
         (genProgram.instanceDeclarations (
