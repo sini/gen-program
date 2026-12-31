@@ -278,6 +278,20 @@ in
           c = gave { x = 9007199254740992; };
           r = { x, ... }: [ (say (if builtins.isFloat x then "float" else toString x)) ];
         });
+    # The same inside sets that have no digest, for the derivation beside it.
+    test-unequal-integers-in-sets-without-a-digest =
+      let
+        beside = n: {
+          d = drv 1;
+          inherit n;
+        };
+      in
+      cell (twice "9007199254740992 9007199254740993 float") (ask {
+        a = gave { x = beside 9007199254740993; };
+        b = gave { x = beside 9007199254740992.0; };
+        c = gave { x = beside 9007199254740992; };
+        r = { x, ... }: [ (say (if builtins.isFloat x.n then "float" else toString x.n)) ];
+      });
     test-bare-functions-of-one-header-are-two = cell (twice "3 5") (
       ask (removeAttrs (two applied (plain 2) (plain 4) "one") [ "no" ])
     );
@@ -574,7 +588,7 @@ in
         }
         {
           reader = count (f: f.policy == "r");
-          once = builtins.length (builtins.filter (f: f.view.policy == "r") r.__views.rows);
+          once = builtins.length (builtins.filter (f: f.view.policy == "r") (v.rowsOf r));
           values = {
             x = builtins.length r.supplied.p.x;
             y = builtins.length r.supplied.p.y;
@@ -587,20 +601,23 @@ in
         fired =
           x: y:
           builtins.length (
-            builtins.filter (f: f.view.policy == "r")
-              (v.settle 24 v.names null (
-                v.apps { } {
-                  a = gave { inherit x; };
-                  b = gave { x = y; };
-                  r =
-                    {
-                      desk,
-                      x ? null,
-                      ...
-                    }:
-                    [ (say (if x == null then "nobody" else "some")) ];
-                }
-              )).__views.rows
+            builtins.filter (f: f.view.policy == "r") (
+              v.rowsOf (
+                v.settle 24 v.names null (
+                  v.apps { } {
+                    a = gave { inherit x; };
+                    b = gave { x = y; };
+                    r =
+                      {
+                        desk,
+                        x ? null,
+                        ...
+                      }:
+                      [ (say (if x == null then "nobody" else "some")) ];
+                  }
+                )
+              )
+            )
           );
       in
       cell
@@ -614,6 +631,28 @@ in
           (fired (built "plus" { n = 1; }) (built "plus" { n = 1; }))
           (fired { a = 1; } { a = 2; })
         ];
+    # Two terms that hand on one value unread give one, also where the value shows nothing of itself.
+    test-two-that-hand-on-one-value-give-one = cell 1 (
+      builtins.length
+        (v.settle 24 v.names null (
+          v.apps { } {
+            s = gave { y = plain 0; };
+            p = hand "y" "x";
+            q = hand "y" "x";
+          }
+        )).supplied.p.x
+    );
+    # The entries stand in the order in which the calls found them.
+    test-entries-stand-in-the-order-they-were-found = cell (builtins.genList (i: i) 7) (
+      map (e: e.value)
+        (v.settle 24 v.names null (
+          v.apps { } {
+            s = gave { x = 0; };
+            p = { x, ... }: if x < 6 then [ (give { y = x; }) ] else [ ];
+            q = { y, ... }: [ (give { x = y + 1; }) ];
+          }
+        )).supplied.p.x
+    );
     # Only a member of a kind that `supplies` names gives a name.
     test-a-member-of-another-kind-gives-no-name = cell (twice "nobody") (ask {
       a = { desk, ... }: [ (give { x = "v"; } // { kind = "other"; }) ];

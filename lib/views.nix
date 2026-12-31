@@ -50,9 +50,10 @@ let
         round = 0;
         apps = { };
         waiting = { };
-        rows = [ ];
+        rows = null;
         ways = { };
         supply = { };
+        count = 0;
         leaning = [ ];
         news = { };
       }
@@ -112,7 +113,7 @@ let
       acc: n:
       let
         stands = filter (e: foreign node.x e.givers != [ ]);
-        here = stands ((was.supply.${node.x.app.at} or { }).${n} or [ ]);
+        here = stands (inOrder ((was.supply.${node.x.app.at} or { }).${n} or unknown).entries);
         new = filter (e: all (g: g.round == was.round) (foreign node.x e.givers)) (
           stands ((was.news.${node.x.app.at} or { }).${n} or [ ])
         );
@@ -229,7 +230,20 @@ let
       }
     )
   ) views;
-  rows = was.rows ++ fired;
+  # The calls hang together by a link each, so none copies what the earlier ones fired.
+  rows = {
+    key = was.round;
+    inherit fired;
+    earlier = was.rows;
+  };
+  allRows = concatMap (r: r.fired) (
+    prelude.reverseList (
+      builtins.genericClosure {
+        startSet = [ rows ];
+        operator = r: if r.earlier == null then [ ] else [ r.earlier ];
+      }
+    )
+  );
   byFiring = groupBy (r: r.id) fired;
   again = filter (id: was.ways ? ${id}) (attrNames byFiring);
   # Each firing's ways to come about: the entries that were taken, one list for each view it fired in.
@@ -238,45 +252,59 @@ let
     // mapAttrs (
       id: rs: (was.ways.${id} or [ ]) ++ map (r: map (e: e.tag) (attrValues (taken r.x.picks))) rs
     ) byFiring;
-  givers = concatMap (
-    r:
-    let
-      passed = r.mint.passed or { };
-      # A value handed on unread is the one that was read: the same name, from the same source.
-      originOf =
-        n:
-        let
-          from = passed.${n} or null;
-          entry = r.x.picks.${from} or null;
-          source = (r.x.app.sources or { }).${from} or null;
-        in
-        if from != null && entry != null then
-          entry.origin
-        else if from != null && source != null then
-          toJSON [
-            from
-            source
-          ]
-        else
-          "${r.id}:${n}";
-    in
-    if r.view.ctor == "member" && elem (r.view.kind or null) supplies then
-      map (n: rec {
-        inherit n;
-        inherit (r) id view;
-        inherit (r.view) at;
-        app = r.x.key;
-        round = was.round + 1;
-        tag = "${id}:${n}";
-        value = view.payload.${n};
-        evidence = values.evidenceOf value;
-        origin = originOf n;
-      }) (attrNames r.view.payload)
-    else
-      [ ]
-  ) (map (id: head byFiring.${id}) (attrNames (removeAttrs byFiring again)));
+  givers = prelude.imap0 (i: g: g // { rank = was.count + i; }) (
+    concatMap (
+      r:
+      let
+        passed = r.mint.passed or { };
+        # A value handed on unread is the one that was read: the same name, from the same source.
+        originOf =
+          n:
+          let
+            from = passed.${n} or null;
+            entry = r.x.picks.${from} or null;
+            source = (r.x.app.sources or { }).${from} or null;
+          in
+          if from != null && entry != null then
+            entry.origin
+          else if from != null && source != null then
+            toJSON [
+              from
+              source
+            ]
+          else
+            "${r.id}:${n}";
+      in
+      if r.view.ctor == "member" && elem (r.view.kind or null) supplies then
+        map (n: rec {
+          inherit n;
+          inherit (r) id view;
+          inherit (r.view) at;
+          app = r.x.key;
+          round = was.round + 1;
+          tag = "${id}:${n}";
+          value = view.payload.${n};
+          evidence = values.evidenceOf value;
+          origin = originOf n;
+        }) (attrNames r.view.payload)
+      else
+        [ ]
+    ) (map (id: head byFiring.${id}) (attrNames (removeAttrs byFiring again)))
+  );
 
   # ── one value or two: the entries of a name ──
+  # What a name holds. `entries` by tag; `index` from what a value shows of itself to the tags that show it, read
+  # only once a second giver comes; `origins` from an origin to the entry that has it from elsewhere; of the last
+  # call the entries that got a giver, `landed`, and the givers that leant.
+  unknown = {
+    entries = { };
+    index = { };
+    origins = { };
+    round = 0;
+    landed = { };
+    leant = [ ];
+  };
+  inOrder = entries: builtins.sort (a: b: a.rank < b.rank) (attrValues entries);
   # Whether `g` can hold only if the entry `on` does: with `on` taken out, no way leads to it. The ways are
   # rules without a negation, so what can come about is their least model.
   rests =
@@ -284,119 +312,154 @@ let
     let
       rules = concatMap (
         e:
-        if e.tag == on.tag then
+        if e.tag == on then
           [ ]
         else
           concatMap (h: map (pos: scope.mkRule { inherit pos; } e.tag) ways.${h.id}) e.givers
-      ) (concatLists (attrValues (supply.${g.at} or { })));
+      ) (concatMap (r: attrValues r.entries) (attrValues (supply.${g.at} or { })));
       possible = (scope.leastModel { } (scope.mkProgram rules)).derived;
     in
     !(any (all (t: possible ? ${t})) ways.${g.id});
   # The entry that `g` joins, else one of its own. An entry stays once it is there, so a tag always names one.
   place =
-    supply: entries: g:
+    supply: name: g:
     let
-      same = filter (e: e.origin == g.origin || values.proved e g) entries;
-      equal = filter (values.alike g) entries;
+      inherit (name) entries;
+      origin = if entries ? ${g.origin} then g.origin else name.origins.${g.origin} or null;
+      alone = entries == { };
+      peers = if alone then [ ] else name.index.${g.evidence.key} or [ ];
+      same = filter (t: values.proved entries.${t} g) peers;
+      equal = filter (t: values.alike g entries.${t}) peers;
       lean = filter (rests supply g) equal;
       join =
         tag: g:
-        map (
-          e:
-          if e.tag == tag then
-            e
-            // {
-              inherit (g) round;
-              givers = e.givers ++ [ g ];
-            }
-          else
-            e
-        ) entries;
+        name
+        // {
+          entries = entries // {
+            ${tag} = entries.${tag} // {
+              givers = entries.${tag}.givers ++ [ g ];
+            };
+          };
+          landed = name.landed // {
+            ${tag} = null;
+          };
+          leant = if g ? on then name.leant ++ [ g ] else name.leant;
+        };
     in
-    if entries != [ ] && same != [ ] then
-      join (head same).tag g
-    else if entries != [ ] && lean != [ ] then
-      join (head lean).tag (g // { on = head lean; })
+    if origin != null then
+      join origin g
+    else if same != [ ] then
+      join (head same) g
+    else if lean != [ ] then
+      join (head lean) (g // { on = head lean; })
     else
-      entries
-      ++ [
-        (
-          g
-          // {
+      name
+      // {
+        entries = entries // {
+          ${g.tag} = g // {
             givers = [ g ];
             # The entries before it that `==` holds equal: a reader is handed the first that holds.
-            before = if entries == [ ] then [ ] else equal;
+            before = equal;
+          };
+        };
+        index = name.index // {
+          ${g.evidence.key} = peers ++ [ g.tag ];
+        };
+        origins = if g.origin == g.tag then name.origins else name.origins // { ${g.origin} = g.tag; };
+        landed = name.landed // {
+          ${g.tag} = null;
+        };
+      };
+  # `gs` in their places. A giver that leant on an entry, and can hold without it after all, is placed again,
+  # after all others. The one with the shortest such way needs none of the others for it, so each round settles
+  # one for good.
+  settle =
+    supply: leaning: count: gs:
+    let
+      placed = into supply (
+        old:
+        let
+          name = if old == [ ] then unknown else old;
+        in
+        foldl' (place supply) (
+          name
+          // {
+            round = was.round + 1;
+            landed = if name.round == was.round + 1 then name.landed else { };
+            leant = [ ];
           }
         )
-      ];
-  # `gs` in their places. A giver that leant on an entry, and can hold without it after all, is placed again.
-  # The one with the shortest such way needs none of the others for it, so each round settles one for good.
-  settle =
-    supply: leaning: gs:
-    let
-      placed = into supply (foldl' (place supply)) gs;
+      ) gs;
+      touched = into { } (_: _: null) gs;
       leant =
         leaning
-        ++ concatMap (
-          g:
-          concatMap (
-            e: if e.round != g.round then [ ] else filter (o: o.tag == g.tag && o ? on) e.givers
-          ) placed.${g.at}.${g.n}
-        ) gs;
+        ++ concatMap (at: concatMap (n: placed.${at}.${n}.leant) (attrNames touched.${at})) (
+          attrNames touched
+        );
       parted = builtins.partition (g: rests placed g g.on) leant;
-      isWrong = g: any (w: w.tag == g.tag) parted.wrong;
+      without =
+        name: wrong:
+        name
+        // {
+          entries =
+            name.entries
+            // mapAttrs (
+              tag: gone:
+              name.entries.${tag}
+              // {
+                givers = filter (g: !(any (w: w.tag == g.tag) gone)) name.entries.${tag}.givers;
+              }
+            ) (groupBy (w: w.on) wrong);
+        };
     in
     if parted.wrong == [ ] then
       {
-        inherit placed leant;
+        inherit placed leant count;
         moved = [ ];
       }
     else
       let
         next =
-          settle
-            (into placed (
-              entries: _: map (e: e // { givers = filter (g: !(isWrong g)) e.givers; }) entries
-            ) parted.wrong)
-            parted.right
+          settle (into placed without parted.wrong) parted.right (count + builtins.length parted.wrong)
             (
-              map (
-                g:
+              prelude.imap0 (
+                i: g:
                 removeAttrs g [ "on" ]
                 // {
                   round = was.round + 1;
+                  rank = count + i;
                 }
               ) parted.wrong
             );
       in
       next // { moved = parted.wrong ++ next.moved; };
-  settled = settle was.supply was.leaning givers;
+  settled = settle was.supply was.leaning (was.count + builtins.length givers) givers;
   supply = settled.placed;
+  listed = mapAttrs (_: mapAttrs (_: name: inOrder name.entries)) supply;
 
   # ── the conditions, over all that is given now ──
   headsOf = gs: prelude.unique (map (g: bridge.headOf g.view) gs);
   none = gs: map (h: tm.not (tm.has h)) (headsOf gs);
-  tagged = mapAttrs (_: mapAttrs (_: byKey (e: e.tag))) supply;
   waysOf =
     x:
     let
-      here = supply.${x.app.at} or { };
+      here = listed.${x.app.at} or { };
       # For a body that took its whole context its own firings count: nothing splits it.
       theirs = if x.whole then (gs: gs) else foreign x;
-      entries = tagged.${x.app.at} or { };
       baseOf = n: [ (none (concatMap (e: theirs e.givers) here.${n})) ];
       valueOf =
         n: tag:
         let
-          e = entries.${n}.${tag};
+          e = supply.${x.app.at}.${n}.entries.${tag};
         in
-        map (h: [ (tm.has h) ] ++ none (concatMap (b: theirs entries.${n}.${b.tag}.givers) e.before)) (
-          headsOf (theirs e.givers)
-        );
+        map (
+          h:
+          [ (tm.has h) ] ++ none (concatMap (b: theirs supply.${x.app.at}.${n}.entries.${b}.givers) e.before)
+        ) (headsOf (theirs e.givers));
       # Built once for each name of the header; none for a name that the body does not read.
       read = prelude.genAttrs x.reads (n: {
         base = baseOf n;
-        value = mapAttrs (tag: _: valueOf n tag) entries.${n};
+        value = mapAttrs (tag: _: valueOf n tag) supply.${x.app.at}.${n}.entries;
       });
       base = n: read.${n}.base or (baseOf n);
       value = n: tag: read.${n}.value.${tag} or (valueOf n tag);
@@ -426,7 +489,7 @@ let
           value n (head stated).tag
         else if shown != [ ] then
           value n (head shown).tag ++ (if brought then base n else [ ])
-        else if brought || (v.evidence != null && all (e: e.evidence != null) here.${n}) then
+        else if brought || (v.evidence.exact && all (e: e.evidence.exact) here.${n}) then
           base n
         else
           throw "${who}: '${x.app.body.name}' at '${x.app.at}' takes its whole context, and nothing shows which of the values given for '${n}' it was handed; state the `id` of that entry of `supplied` as the source of '${n}'";
@@ -459,8 +522,8 @@ let
     removeAttrs here (
       concatMap (x: if x.app.at == at then attrNames (broughtBy x) else [ ]) (attrValues apps)
     )
-  ) supply;
-  assembled = bridge.assemble rows {
+  ) listed;
+  assembled = bridge.assemble allRows {
     applications = attrValues apps;
     views = {
       ways =
@@ -473,7 +536,7 @@ let
       own =
         r:
         let
-          here = supply.${r.view.at} or { };
+          here = listed.${r.view.at} or { };
         in
         filter (n: any (e: any (g: g.app == r.x.key) e.givers) here.${n}) (attrNames here);
       # The entries each firing gives. Its head says that it gives them, so firings that share one must give
@@ -481,7 +544,7 @@ let
       gives = mapAttrs (_: map (g: g.entry)) (
         groupBy (g: g.id) (
           concatMap (e: map (g: g // { entry = e.tag; }) e.givers) (
-            concatMap (here: concatLists (attrValues here)) (attrValues supply)
+            concatMap (here: concatLists (attrValues here)) (attrValues listed)
           )
         )
       );
@@ -535,7 +598,7 @@ else
           }) e.givers;
         })
       )
-    ) supply;
+    ) listed;
     __views = {
       inherit
         supplies
@@ -547,10 +610,17 @@ else
         ;
       round = was.round + 1;
       leaning = settled.leant;
+      inherit (settled) count;
       # The entries that got a giver, by name: whoever reads the name is looked at again.
       news = mapAttrs (
-        at: here:
-        mapAttrs (n: _: filter (e: e.round == was.round + 1) supply.${at}.${n}) (groupBy (g: g.n) here)
-      ) (groupBy (g: g.at) (givers ++ settled.moved));
+        at:
+        mapAttrs (
+          n: _:
+          let
+            name = supply.${at}.${n};
+          in
+          map (t: name.entries.${t}) (attrNames name.landed)
+        )
+      ) (into { } (_: _: null) (givers ++ settled.moved));
     };
   }

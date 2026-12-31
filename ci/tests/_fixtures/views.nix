@@ -86,6 +86,13 @@ let
       bound = builtins.genList (i: i) calls;
     }).values.r;
   solve = r: cl.late.solve null true r.declarations;
+  # Every row that the calls up to `r` fired.
+  rowsOf =
+    r:
+    let
+      go = link: if link == null then [ ] else go link.earlier ++ link.fired;
+    in
+    go r.__views.rows;
   # What is said at `at`: "true ones | open ones".
   heard =
     m: at:
@@ -162,6 +169,7 @@ in
     gives
     names
     placesOf
+    rowsOf
     say
     says
     settle

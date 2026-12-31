@@ -523,7 +523,8 @@ has one head for both: give each such name by a member of its own if one can hol
 terms hands a name on as it read it; both values carry an identity of Gen, a minted one or a construction of
 `mkIntensional`; both have the same content; or `==` holds them equal and the later giver cannot hold without
 the earlier one. The third does not count for a value with a float or a string with context in it, and neither
-does the second for such an argument, because `==` cannot tell those apart and a reader can. Where `==` holds
+does the second for such an argument, because `==` cannot tell those apart and a reader can. An integer of 2^53 or
+beyond and a float are never taken for equal here, because `==` rounds the integer. Where `==` holds
 two values equal and nothing more is known (two derivations with one `outPath`), a reader is told the first
 whose giver holds. No function is ever called to compare it. Where a value was written is not part of it.
 

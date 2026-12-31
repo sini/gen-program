@@ -31,8 +31,8 @@ let
     in
     r.success && r.value;
 
-  # The mint follows `==`, which passes over a string's context and over an integer beside a float. A value
-  # that holds either has no digest here. Asked only of what the mint took, so the walk ends.
+  # `==` passes over a string's context and over an integer beside a float, and the mint follows it. Asked only
+  # of what the mint took, so the walk ends.
   plain =
     v:
     if isString v then
@@ -43,34 +43,36 @@ let
       all plain (attrValues v)
     else
       !(isFloat v);
-  digestOf =
-    v:
-    let
-      minted = hashIdentity "supplied-value" [ "value" ] (_: v);
-    in
-    if builtins.seq minted (plain v) then minted else null;
 
-  # What a value shows of itself: "marked" for one with an identity of Gen (a minted one, or a construction
-  # from a registry, whose arguments must have a digest), else its content's digest, else null.
+  # What a value shows of itself. `key`: the digest of its content, or of its identity where it has one of Gen
+  # (a minted one, or a construction from a registry, `marked`); "" where it has neither. Two values with other
+  # keys are neither one nor equal, so only values of one key are compared. `exact`: the key passes over
+  # nothing that a reader can tell apart.
   evidenceOf =
     v:
     let
-      r = tryEval (
-        if !(isAttrs v && v ? __mint) then
-          digestOf v
-        else if isExact (identityOf v) || digestOf v.__mint.unmintable.subject != null then
-          "marked"
+      marked = holds (isAttrs v && v ? __mint);
+      minted = isExact (identityOf v);
+      content = if marked then v.__mint.unmintable.subject else v;
+      key = tryEval (
+        if marked && minted then
+          "minted:${v.__mint.minted}"
         else
-          null
+          hashIdentity (if marked then "supplied-construction" else "supplied-value") [ "value" ] (_: content)
       );
     in
-    if r.success then r.value else null;
+    {
+      inherit marked;
+      key = if key.success then key.value else "";
+      exact = key.success && (marked && minted || plain content);
+    };
   # Both take records `{ value; evidence; … }`, so that a value is walked once.
   proved =
     a: b:
-    a.evidence != null
-    && a.evidence == b.evidence
-    && (a.evidence != "marked" || holds (conservativeEq a.value b.value));
+    a.evidence.exact
+    && b.evidence.exact
+    && a.evidence.key == b.evidence.key
+    && (!a.evidence.marked || holds (conservativeEq a.value b.value));
 
   # An integer of 2^53 or beyond and a float: `==` compares them as floats, where it is not transitive. The walk
   # looks at 4096 positions of two values that `==` holds equal, and answers -1 where it finds the pair.
@@ -93,9 +95,9 @@ let
       left - 1;
   alike =
     a: b:
-    # Two digests answer for `==`, which the mint follows.
-    if a.evidence != null && b.evidence != null && a.evidence != "marked" then
-      a.evidence == b.evidence
+    # A digest of the content answers for `==`.
+    if a.evidence.key != "" && !a.evidence.marked then
+      a.evidence.key == b.evidence.key
     else
       holds (!(isFunction a.value || isFunction b.value) && [ a.value ] == [ b.value ])
       && !(holds (straddle 4096 a.value b.value == -1));
