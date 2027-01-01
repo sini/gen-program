@@ -200,9 +200,192 @@ let
       complete = false;
     };
   };
+
+  dependency = name: builtins.substring 0 0 (builtins.toFile name name);
+  warp = dependency "warp";
+  weft = dependency "weft";
+  contexts = builtins.getContext (warp + weft);
+  contextualOrder = [
+    [
+      warp
+      weft
+    ]
+    [
+      weft
+      warp
+    ]
+  ];
+  acrossOrders =
+    read: map (order: read (builtins.head order) (builtins.elemAt order 1)) contextualOrder;
+  taggedEdge = receipt: {
+    head = "contextual-edge";
+    label = receipt + "thread";
+    relata = [
+      "heddle"
+      "reed"
+    ];
+  };
+  taggedKind = receipt: tie // { promote = receipt + "tie"; };
+  contextual =
+    declarations:
+    edgesOf {
+      frozen = weaveFrozen;
+      declarations = weave ++ declarations;
+    };
+  contextualEndpoints =
+    first: second:
+    let
+      declarations =
+        map
+          (receipt: {
+            head = "edge";
+            label = "shed";
+            relata = [
+              (receipt + "heddle")
+              (receipt + "reed")
+            ];
+          })
+          [
+            first
+            second
+          ];
+    in
+    builtins.head (genProgram.ruleEdges (throw "the model is unread") declarations).candidates;
+  contextualPromotionRelata =
+    first: second:
+    let
+      declarations =
+        map (receipt: tie // { relata = builtins.mapAttrs (_: relatum: receipt + relatum) tie.relata; })
+          [
+            first
+            second
+          ];
+    in
+    (genProgram.ruleEdges (throw "the model is unread") declarations).promotions;
+
 in
 {
   flake.tests.ruleEdges = {
+    test-label-agreement-keeps-both-contexts = {
+      expr = acrossOrders (
+        first: second:
+        map (e: builtins.getContext e.label) (
+          builtins.filter (e: e.label == "thread")
+            (contextual [
+              (taggedEdge first)
+              (taggedEdge second)
+            ]).reached
+        )
+      );
+      expected = [
+        [ contexts ]
+        [ contexts ]
+      ];
+    };
+    test-kind-agreement-keeps-both-contexts = {
+      expr = acrossOrders (
+        first: second:
+        map (p: builtins.getContext p.kind)
+          (contextual [
+            (taggedKind first)
+            (taggedKind second)
+          ]).promoted
+      );
+      expected = [
+        [ contexts ]
+        [ contexts ]
+      ];
+    };
+    test-endpoint-agreement-keeps-both-contexts = {
+      expr = acrossOrders (
+        first: second:
+        let
+          edge = contextualEndpoints first second;
+        in
+        [
+          (builtins.getContext edge.from)
+          (builtins.getContext edge.to)
+        ]
+      );
+      expected = [
+        [
+          contexts
+          contexts
+        ]
+        [
+          contexts
+          contexts
+        ]
+      ];
+    };
+    test-promotion-relata-agreement-keeps-both-contexts = {
+      expr = acrossOrders (
+        first: second:
+        map (p: builtins.mapAttrs (_: builtins.getContext) p.relata) (
+          contextualPromotionRelata first second
+        )
+      );
+      expected = builtins.genList (_: [ (builtins.mapAttrs (_: _: contexts) tie.relata) ]) 2;
+    };
+    test-declined-agreement-keeps-context-in-both-orders = {
+      expr = acrossOrders (
+        first: second:
+        let
+          rules = map (receipt: taggedEdge receipt // { pos = [ "blocked" ]; }) [
+            first
+            second
+          ];
+        in
+        map (e: builtins.getContext e.label) (contextual rules).declined
+      );
+      expected = [
+        [ contexts ]
+        [ contexts ]
+      ];
+    };
+    test-distinct-declined-heads-keep-contexts-when-their-edges-collapse = {
+      expr = acrossOrders (
+        first: second:
+        let
+          rules = [
+            (
+              taggedEdge first
+              // {
+                head = "first";
+                pos = [ "blocked" ];
+              }
+            )
+            (
+              taggedEdge second
+              // {
+                head = "second";
+                pos = [ "blocked" ];
+              }
+            )
+          ];
+        in
+        map (e: builtins.getContext e.label) (contextual rules).declined
+      );
+      expected = [
+        [ contexts ]
+        [ contexts ]
+      ];
+    };
+    test-reached-edge-with-context-still-excludes-the-same-declined-edge = {
+      expr =
+        (contextual [
+          (taggedEdge warp // { head = "reached"; })
+          (
+            taggedEdge weft
+            // {
+              head = "declined";
+              pos = [ "blocked" ];
+            }
+          )
+        ]).declined;
+      expected = [ ];
+    };
+
     test-reached-is-the-included-labelled-edge = {
       expr = on.reached;
       expected = [ shedEdge ];

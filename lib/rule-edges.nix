@@ -83,6 +83,27 @@ let
     inherit (d) label;
   };
 
+  keepContext =
+    field: winner: others:
+    builtins.foldl' (
+      kept: d:
+      let
+        value = field d;
+      in
+      if builtins.hasContext value then kept + builtins.substring 0 0 value else kept
+    ) winner others;
+
+  keepEdge =
+    edge: others:
+    if others == [ ] then
+      edge
+    else
+      {
+        from = keepContext (e: e.from) edge.from others;
+        to = keepContext (e: e.to) edge.to others;
+        label = keepContext (e: e.label) edge.label others;
+      };
+
   # POSITIONAL: `ruleEdges model declarations`. The declarations are
   # what is read, so they are the subject and go last; the model they are read against is
   # configuration. Positional arity is structural, so the P1 record check retires.
@@ -100,6 +121,8 @@ let
         builtins.attrNames byHead
       );
 
+      agreedEdges = builtins.mapAttrs (h: e: keepEdge e (map edgeOf (builtins.tail byHead.${h}))) keyed;
+
       settledKeyed =
         if misArity != [ ] then
           throw "gen-program.ruleEdges: ${
@@ -110,7 +133,7 @@ let
         else if conflicting != [ ] then
           throw "gen-program.ruleEdges: ${quoteAll conflicting} is labelled by declarations naming different edges; an edge is a property of the membership, so its declarations must agree on from, to and label"
         else
-          keyed;
+          agreedEdges;
 
       # The promotion records, keyed by head under the same construction: agreeing declarations of
       # one head collapse, disagreeing ones refuse, and a head that is labelled by one declaration
@@ -127,6 +150,20 @@ let
       pConflicting = builtins.filter (h: builtins.any (d: recordOf d != pKeyed.${h}) pByHead.${h}) (
         builtins.attrNames pByHead
       );
+      agreedPromotions = builtins.mapAttrs (
+        h: p:
+        let
+          others = builtins.tail pByHead.${h};
+        in
+        if others == [ ] then
+          p
+        else
+          p
+          // {
+            kind = keepContext (d: d.promote) p.kind others;
+            relata = builtins.mapAttrs (role: value: keepContext (d: d.relata.${role}) value others) p.relata;
+          }
+      ) pKeyed;
       bothWays = builtins.attrNames (builtins.intersectAttrs pByHead byHead);
       settledPromotions =
         if bothWays != [ ] then
@@ -134,7 +171,7 @@ let
         else if pConflicting != [ ] then
           throw "gen-program.ruleEdges: ${quoteAll pConflicting} is promoted by declarations naming different nodes; a promotion is a property of the membership, so its declarations must agree on kind and relata"
         else
-          pKeyed;
+          agreedPromotions;
 
       promotions = builtins.attrValues settledPromotions;
       incidentEdges =
@@ -207,13 +244,12 @@ let
               verdicts
           );
       reached = builtins.attrValues (prelude.filterAttrs (h: _: included.${h}.included) settledKeyed);
-      # Keyed by the edge itself, so a declined edge is listed once and an edge some head reaches is not
-      # declined: the same partition the edge set is built under.
-      edgeName = builtins.toJSON;
+      # The serialized edge is an index key. The dependency context belongs to the returned value.
+      edgeName = e: builtins.unsafeDiscardStringContext (builtins.toJSON e);
       reachedEdges = builtins.listToAttrs (map (e: prelude.nameValuePair (edgeName e) null) reached);
       declined = builtins.attrValues (
-        builtins.listToAttrs (
-          map (e: prelude.nameValuePair (edgeName e) e) (
+        builtins.mapAttrs (_: es: keepEdge (builtins.head es) (builtins.tail es)) (
+          builtins.groupBy edgeName (
             builtins.filter (e: !(reachedEdges ? ${edgeName e})) (
               builtins.attrValues (prelude.filterAttrs (h: _: !included.${h}.included) settledKeyed)
             )
