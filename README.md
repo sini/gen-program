@@ -554,6 +554,8 @@ Nonfinite arguments and typed arguments that exceed the digest's size or depth b
 pairwise comparison. A float beside a list of 4,000 integers, or inside 170 nested sets, can reach
 that limit. An overwritten construction that presents an integer
 subject in place of a captured float still follows the existing integer rule.
+When a minted value itself holds a registration, the float case can keep separate
+representatives where the corresponding integer case shares one.
 
 A value without a digest is compared only down to 256 levels and 4096 positions. One that reaches past that,
 as an entity does whose member points back to it, is a value of its own for each closure that gives it: two
