@@ -55,7 +55,6 @@
 # surface as den's vocabulary-map entries; no identifier here utters them.
 {
   prelude,
-  keepContext,
   T,
   identityOf,
   isExact,
@@ -105,7 +104,7 @@ let
         && builtins.all isString xs
       then
         attrValues (
-          mapAttrs (_: group: keepContext (x: x) (head group) (builtins.tail group)) (
+          mapAttrs (_: group: (import ./keep-string-context.nix) (x: x) (head group) (builtins.tail group)) (
             builtins.groupBy builtins.unsafeDiscardStringContext xs
           )
         )

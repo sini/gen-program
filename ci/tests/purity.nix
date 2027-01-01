@@ -171,6 +171,7 @@ in
         "lib/budget.nix"
         "lib/default.nix"
         "lib/instance-declarations.nix"
+        "lib/keep-string-context.nix"
         "lib/model.nix"
         "lib/one-value.nix"
         "lib/policy-body.nix"

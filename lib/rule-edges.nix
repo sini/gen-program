@@ -70,7 +70,6 @@
 # the labelled heads, built only when it is read.
 {
   prelude,
-  keepContext,
   declaration,
   ruleKey,
   checkModelRecord,
@@ -83,6 +82,8 @@ let
     to = builtins.elemAt d.relata 1;
     inherit (d) label;
   };
+
+  keepContext = import ./keep-string-context.nix;
 
   keepEdge =
     readFrom: readTo: readLabel: edge: others:
