@@ -72,7 +72,7 @@
             cell=$1
             rm -f "$TMPDIR/stats"
             rc=0
-            val=$(NIX_SHOW_STATS=1 NIX_SHOW_STATS_PATH="$TMPDIR/stats" \
+            val=$(NIX_SHOW_STATS=''${4:-1} NIX_SHOW_STATS_PATH="$TMPDIR/stats" \
               nix-instantiate "''${SERIAL_EVAL[@]}" --eval --strict --readonly-mode \
               --argstr arm "$1" \
               --argstr libSrc "$libSrc" \
@@ -87,6 +87,7 @@
             ran=$((ran + 1))
             [ "$rc" -eq 0 ] || die "$1" "n=$2: expected exit 0, got $rc: $(grep error "$TMPDIR/err" | head -2)"
             [ "$val" = "$3" ] || die "$1" "n=$2: expected $3, got '$val'"
+            [ "''${4:-1}" = 1 ] || return 0
             [ -s "$TMPDIR/stats" ] || die "$1" "n=$2: could not measure, no statistics written"
             thunks=$(statField nrThunks)
             calls=$(statField nrFunctionCalls)
@@ -143,9 +144,63 @@
           [ "$got" = "$want " ] \
             || die equal-sets-cost "what a further body with an equal set costs moved: $got, pinned $want ($evaluatorFamily); re-anchor in the same change only after reading why"
 
-          # 0/0 is a false pass: the runner must have executed every evaluation above.
-          [ "$ran" = "5" ] || die runner "expected 5 evaluations, ran $ran"
-          echo "tests-process: 2 cells, every exit read unpiped, every count read" > $out
+          # Count calls at the two peer comparisons in place(). The private copy changes only
+          # the trace result around each call. Price the uninstrumented tree in its own process.
+          armComparison() {
+            expression=$1 label=$2 target=$3
+            matches=$(grep -Fo -- "$expression" "$target" | wc -l)
+            [ "$matches" = 1 ] || die comparisons "expected one site for $label, saw $matches"
+            pattern=$(printf '%s' "$expression" | sed 's/[.]/\\./g')
+            sed -i "s/$pattern/(builtins.trace \"$label\" (&))/" "$target"
+            grep -Fq -- "(builtins.trace \"$label\" ($expression))" "$target" \
+              || die comparisons "could not arm $label"
+          }
+
+          traceCount() {
+            rc=0
+            count=$(grep -Fxc -- "trace: $1" "$TMPDIR/err") || rc=$?
+            [ "$rc" -le 1 ] || die comparisons "could not count $1: grep exited $rc"
+            printf '%s' "$count"
+          }
+
+          cells=${./tests-inexact-process-cells.nix}
+          cleanLib=$libSrc
+          mkdir "$TMPDIR/traced"
+          cp -r "$cleanLib/." "$TMPDIR/traced/"
+          chmod u+w "$TMPDIR/traced" "$TMPDIR/traced/views.nix"
+          armComparison 'values.alike g (entry p.first)' gen-program-alike "$TMPDIR/traced/views.nix"
+          # The exact-match call occurs in an if condition, so the trace needs parentheses.
+          armComparison 'values.proved (entry peers.exact) g' gen-program-proved "$TMPDIR/traced/views.nix"
+          for arm in overwritten opaque float-argument registered-again shared-whole; do
+            for n in 4 16 64; do
+              alike=0 proved=0
+              case $arm in
+                overwritten) told="2 $n"; alike=$((n * (n - 1) / 2)) ;;
+                opaque) told="1 $n"; alike=$((n * (n - 1) / 2)) ;;
+                float-argument) told="2.5 $n"; alike=$((n * (n - 1) / 2)) ;;
+                registered-again) told="3 1"; proved=$((n - 1)) ;;
+                shared-whole) told="1 $n"; alike=$((n - 1)) ;;
+              esac
+              libSrc=$cleanLib
+              at "$arm" "$n" "\"$told\""
+              got="$thunks $calls $primops $bytes"
+              want=$(grep -F -- "$evaluatorFamily $arm $n " ${./tests-inexact-process-pins.txt}) \
+                || die "$arm" "missing cost pin for $evaluatorFamily n=$n"
+              [ "$want" = "$evaluatorFamily $arm $n $got" ] \
+                || die "$arm" "n=$n: measured $got, pinned $want"
+              libSrc="$TMPDIR/traced"
+              at "$arm" "$n" "\"$told\"" 0
+              alikeCount=$(traceCount gen-program-alike)
+              provedCount=$(traceCount gen-program-proved)
+              compared="$alikeCount $provedCount"
+              [ "$compared" = "$alike $proved" ] \
+                || die "$arm" "n=$n: compared $compared, pinned $alike $proved"
+              echo "$arm n=$n: $got thunks / calls / primop calls / bytes, $compared alike / proved comparisons"
+            done
+          done
+
+          [ "$ran" = "35" ] || die runner "expected 35 evaluations, ran $ran"
+          echo "tests-process: 7 cells, every exit read unpiped, every count read" > $out
         ''
         + ''
           cat "$out"

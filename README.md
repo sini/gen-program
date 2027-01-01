@@ -544,6 +544,13 @@ its arguments, also inside a set or a list. So change `revision` when a builder,
 under one revision two such functions are one value, and a reader can be told that of a giver that does not
 hold.
 
+**Overwritten and opaque values.** If a registered function was changed with `//`, or a value contains an
+opaque function that prevents comparing it by its declared subject, peers of the same shape may have to
+be compared one by one. To use the registered comparison for a changed function, register the new
+builder and give it a new revision. To preserve the sharing of a value containing opaque content, bind
+the whole value once and hand it on whole. A registered function with a float in its arguments also
+uses pairwise comparison today.
+
 A value without a digest is compared only down to 256 levels and 4096 positions. One that reaches past that,
 as an entity does whose member points back to it, is a value of its own for each closure that gives it: two
 such bodies have their readers fired twice, and handed round in a circle it does not settle. Give it from one

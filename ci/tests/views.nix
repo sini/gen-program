@@ -1764,6 +1764,52 @@ in
           oneTerm = asked (of "1" 9 { n = 1; }) (of "1" 9 { n = 1; });
           oneTermReadings = readings (set (of "1" 9 { n = 1; })) (set (of "1" 9 { n = 1; }));
         };
+    test-overwritten-values-preserve-their-givers-and-shared-values-settle =
+      let
+        overwritten = n: {
+          f = built "plus" { n = 1; } // {
+            __functor = _: _: n;
+          };
+        };
+        opaque = n: { f = _: n; };
+        show = x: toString (x.f 0);
+        readers = {
+          r1 = { x, ... }: [ (say "r1:${show x}") ];
+          r2 = { x, ... }: [ (say "r2:${show x}") ];
+        };
+        asked =
+          a: b: extra:
+          ask (
+            {
+              a = gave { x = a; };
+              b = gave { x = b; };
+              no = { desk, ... }: [ (strike "a") ];
+              unread = gave { ignored = abort "unread supplied name"; };
+            }
+            // readers
+            // extra
+          );
+        whole = opaque 11;
+        relay = {
+          p = { x, ... }: [ (give { y = x; }) ];
+          q = { y, ... }: [ (give { x = y; }) ];
+        };
+        twoAnswers = [
+          "r1:22 r2:22"
+          "r1:11 r1:22 r2:11 r2:22"
+        ];
+      in
+      cell
+        {
+          overwritten = twoAnswers;
+          opaque = twoAnswers;
+          shared = twice "r1:11 r2:11";
+        }
+        {
+          overwritten = asked (overwritten 11) (overwritten 22) { };
+          opaque = asked (opaque 11) (opaque 22) { };
+          shared = asked whole whole relay;
+        };
     # The author's obligation, and no right answer: a registry whose builders capture something else owes another
     # `revision`. Under one revision gen-algebra holds the two functions to be one, so the reader gets the
     # struck giver's 11, where the giver that holds gave 21. Under two it gets 21.
