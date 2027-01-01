@@ -70,6 +70,7 @@
 # the labelled heads, built only when it is read.
 {
   prelude,
+  keepContext,
   declaration,
   ruleKey,
   checkModelRecord,
@@ -83,25 +84,22 @@ let
     inherit (d) label;
   };
 
-  keepContext =
-    field: winner: others:
-    builtins.foldl' (
-      kept: d:
-      let
-        value = field d;
-      in
-      if builtins.hasContext value then kept + builtins.substring 0 0 value else kept
-    ) winner others;
-
   keepEdge =
-    edge: others:
-    if others == [ ] then
+    readFrom: readTo: readLabel: edge: others:
+    if
+      !(builtins.any (
+        e:
+        builtins.hasContext (readLabel e)
+        || builtins.hasContext (readFrom e)
+        || builtins.hasContext (readTo e)
+      ) others)
+    then
       edge
     else
       {
-        from = keepContext (e: e.from) edge.from others;
-        to = keepContext (e: e.to) edge.to others;
-        label = keepContext (e: e.label) edge.label others;
+        from = keepContext readFrom edge.from others;
+        to = keepContext readTo edge.to others;
+        label = keepContext readLabel edge.label others;
       };
 
   # POSITIONAL: `ruleEdges model declarations`. The declarations are
@@ -116,12 +114,27 @@ let
 
       misArity = builtins.filter (d: builtins.length d.relata != 2) labelled;
       byHead = builtins.groupBy (d: d.head) labelled;
-      keyed = builtins.mapAttrs (_: ds: edgeOf (builtins.head ds)) byHead;
-      conflicting = builtins.filter (h: builtins.any (d: edgeOf d != keyed.${h}) byHead.${h}) (
-        builtins.attrNames byHead
-      );
+      conflicting = builtins.filter (
+        h:
+        let
+          ds = byHead.${h};
+          first = edgeOf (builtins.head ds);
+        in
+        builtins.any (d: edgeOf d != first) (builtins.tail ds)
+      ) (builtins.attrNames byHead);
 
-      agreedEdges = builtins.mapAttrs (h: e: keepEdge e (map edgeOf (builtins.tail byHead.${h}))) keyed;
+      agreedEdges = builtins.mapAttrs (
+        _: ds:
+        let
+          first = edgeOf (builtins.head ds);
+        in
+        if builtins.length ds == 1 then
+          first
+        else
+          keepEdge (d: builtins.elemAt d.relata 0) (d: builtins.elemAt d.relata 1) (d: d.label) first (
+            builtins.tail ds
+          )
+      ) byHead;
 
       settledKeyed =
         if misArity != [ ] then
@@ -146,24 +159,33 @@ let
         site = "gen-program.ruleEdges:${d.head}";
       };
       pByHead = builtins.groupBy (d: d.head) promotedDecls;
-      pKeyed = builtins.mapAttrs (_: ds: recordOf (builtins.head ds)) pByHead;
-      pConflicting = builtins.filter (h: builtins.any (d: recordOf d != pKeyed.${h}) pByHead.${h}) (
-        builtins.attrNames pByHead
-      );
-      agreedPromotions = builtins.mapAttrs (
-        h: p:
+      pConflicting = builtins.filter (
+        h:
         let
-          others = builtins.tail pByHead.${h};
+          ds = pByHead.${h};
+          first = recordOf (builtins.head ds);
         in
-        if others == [ ] then
-          p
+        builtins.any (d: recordOf d != first) (builtins.tail ds)
+      ) (builtins.attrNames pByHead);
+      agreedPromotions = builtins.mapAttrs (
+        _: ds:
+        let
+          first = recordOf (builtins.head ds);
+          others = builtins.tail ds;
+          contextual =
+            d: builtins.hasContext d.promote || builtins.any builtins.hasContext (builtins.attrValues d.relata);
+        in
+        if builtins.length ds == 1 || !(builtins.any contextual others) then
+          first
         else
-          p
+          first
           // {
-            kind = keepContext (d: d.promote) p.kind others;
-            relata = builtins.mapAttrs (role: value: keepContext (d: d.relata.${role}) value others) p.relata;
+            kind = keepContext (d: d.promote) first.kind others;
+            relata = builtins.mapAttrs (
+              role: value: keepContext (d: d.relata.${role}) value others
+            ) first.relata;
           }
-      ) pKeyed;
+      ) pByHead;
       bothWays = builtins.attrNames (builtins.intersectAttrs pByHead byHead);
       settledPromotions =
         if bothWays != [ ] then
@@ -248,13 +270,24 @@ let
       edgeName = e: builtins.unsafeDiscardStringContext (builtins.toJSON e);
       reachedEdges = builtins.listToAttrs (map (e: prelude.nameValuePair (edgeName e) null) reached);
       declined = builtins.attrValues (
-        builtins.mapAttrs (_: es: keepEdge (builtins.head es) (builtins.tail es)) (
-          builtins.groupBy edgeName (
-            builtins.filter (e: !(reachedEdges ? ${edgeName e})) (
-              builtins.attrValues (prelude.filterAttrs (h: _: !included.${h}.included) settledKeyed)
+        builtins.mapAttrs
+          (
+            _: es:
+            let
+              first = builtins.head es;
+            in
+            if builtins.length es == 1 then
+              first
+            else
+              keepEdge (e: e.from) (e: e.to) (e: e.label) first (builtins.tail es)
+          )
+          (
+            builtins.groupBy edgeName (
+              builtins.filter (e: !(reachedEdges ? ${edgeName e})) (
+                builtins.attrValues (prelude.filterAttrs (h: _: !included.${h}.included) settledKeyed)
+              )
             )
           )
-        )
       );
       promoted = builtins.attrValues (
         prelude.filterAttrs (h: _: included.${h}.included) settledPromotions

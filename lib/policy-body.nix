@@ -55,6 +55,7 @@
 # surface as den's vocabulary-map entries; no identifier here utters them.
 {
   prelude,
+  keepContext,
   T,
   identityOf,
   isExact,
@@ -95,7 +96,22 @@ let
 
   # Derived sets are canonical: sorted and deduplicated, so equality of codomains is byte
   # equality and order/multiplicity invariance (ADR-0022 alignment, oracle O5) is structural.
-  sortUnique = xs: sort (a: b: a < b) (prelude.unique xs);
+  sortUnique =
+    xs:
+    sort (a: b: a < b) (
+      if
+        builtins.length xs > 1
+        && builtins.any (x: isString x && builtins.hasContext x) xs
+        && builtins.all isString xs
+      then
+        attrValues (
+          mapAttrs (_: group: keepContext (x: x) (head group) (builtins.tail group)) (
+            builtins.groupBy builtins.unsafeDiscardStringContext xs
+          )
+        )
+      else
+        prelude.unique xs
+    );
 
   # ── THE CLOSED CONSTRUCTOR ENUM ──
   # Closed; extended by owner ruling only (ADR-0012 r3).

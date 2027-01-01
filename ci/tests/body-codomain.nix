@@ -108,9 +108,58 @@ let
         })
       ];
     };
+  dependency = name: builtins.substring 0 0 (builtins.toFile name name);
+  warp = dependency "codomain-warp";
+  weft = dependency "codomain-weft";
+  contexts = builtins.getContext (warp + weft);
+  orders = [
+    [
+      warp
+      weft
+    ]
+    [
+      weft
+      warp
+    ]
+  ];
+  readContexts =
+    field: clause:
+    map (
+      receipts:
+      map builtins.getContext (genProgram.deriveCodomain (bodyOf (map clause receipts))).${field}
+    ) orders;
+
 in
 {
   flake.tests.bodyCodomain = {
+    test-equal-emitted-kinds-keep-both-contexts = {
+      expr = readContexts "emits" (
+        receipt:
+        genProgram.emit {
+          ctor = "member";
+          kind = receipt + "kind";
+          payload = { };
+        }
+      );
+      expected = [
+        [ contexts ]
+        [ contexts ]
+      ];
+    };
+    test-equal-suppression-targets-keep-both-contexts = {
+      expr = readContexts "suppresses" (
+        receipt:
+        genProgram.emit {
+          ctor = "suppress";
+          target = receipt + "target";
+        }
+      );
+      expected = [
+        [ contexts ]
+        [ contexts ]
+      ];
+    };
+
     # ── O2: THE CHECKER'S SHAPE ──
     test-derive-codomain-takes-a-single-body-and-no-context = {
       expr = builtins.functionArgs genProgram.deriveCodomain;

@@ -80,6 +80,15 @@
 let
   # The one term algebra (gen-algebra), applied to the one minting authority (gen-identity).
   T = algebra.term identity.hashIdentity;
+  keepContext =
+    field: winner: others:
+    builtins.foldl' (
+      kept: d:
+      let
+        value = field d;
+      in
+      if builtins.hasContext value then kept + builtins.substring 0 0 value else kept
+    ) winner others;
   rules = import ./rules.nix {
     inherit prelude scope;
     inherit (T) isRefusal;
@@ -94,7 +103,7 @@ let
   # The authoring surface and its interpreter. It touches no substrate: it takes the prelude, the
   # term instance, and the mint the rule and firing identities go through (ADR-0034's one authority).
   bodyAlgebra = import ./policy-body.nix {
-    inherit prelude T;
+    inherit prelude T keepContext;
     inherit (algebra) identityOf isExact;
     inherit (identity) hashIdentity;
     inherit (stableModel) checkOperand;
@@ -126,7 +135,7 @@ let
   # The model's edges read declarations through the one door and rules through the model's own
   # canonical-rule key, so neither is derived twice.
   edging = import ./rule-edges.nix {
-    inherit prelude;
+    inherit prelude keepContext;
     declaration = rules.declarationRecord;
     inherit (modelling) ruleKey checkModelRecord;
   };
