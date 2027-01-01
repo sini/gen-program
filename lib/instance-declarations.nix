@@ -224,8 +224,47 @@ let
       # (above), so a repeated identity comes from ONE application: one computation repeated (same
       # terms, same context), or one firing in several views. It collapses.
       byId = builtins.groupBy (f: f.id) rows;
-      firings = builtins.mapAttrs (_: builtins.head) byId;
-      ids = attrNames firings;
+      ids = attrNames byId;
+      firings =
+        if builtins.length rows == builtins.length ids then
+          builtins.mapAttrs (_: builtins.head) byId
+        else
+          builtins.mapAttrs (
+            _: group:
+            let
+              first = builtins.head group;
+              v = first.view;
+              field =
+                if v.ctor == "member" then
+                  "kind"
+                else if v.ctor == "edge" || v.ctor == "suppress" then
+                  "target"
+                else
+                  null;
+            in
+            if builtins.length group == 1 || field == null || !(builtins.hasAttr field v) then
+              first
+            else
+              first
+              // {
+                view = v // {
+                  ${field} =
+                    let
+                      kept = v.${field};
+                      equalString =
+                        r:
+                        let
+                          value = r.view.${field} or null;
+                        in
+                        if isString value && value == kept then value else "";
+                    in
+                    if isString kept then
+                      (import ./keep-string-context.nix) equalString kept (builtins.tail group)
+                    else
+                      kept;
+                };
+              }
+          ) byId;
 
       # ── THE COORDINATES A FIRING READ AND DID NOT FIND ──
       # A firing decided by an absence holds only while the coordinate stays absent, and the solver can

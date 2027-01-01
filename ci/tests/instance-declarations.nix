@@ -72,9 +72,176 @@ let
       when = has "bolt:a";
     }
   ];
+
+  dependency = name: builtins.substring 0 0 (builtins.toFile name name);
+  warp = dependency "firing-warp";
+  weft = dependency "firing-weft";
+  orders = [
+    [
+      warp
+      weft
+    ]
+    [
+      weft
+      warp
+    ]
+    [
+      ""
+      weft
+    ]
+  ];
+  joined = map builtins.getContext [
+    (warp + weft)
+    (warp + weft)
+    weft
+  ];
+  emit =
+    ctor: text:
+    genProgram.emit (
+      if ctor == "member" then
+        {
+          inherit ctor;
+          kind = text;
+          payload = { };
+        }
+      else if ctor == "deliver" then
+        {
+          inherit ctor;
+          payload.value = T.term.lit text;
+        }
+      else
+        {
+          inherit ctor;
+          target = if ctor == "suppress" then text else T.term.lit text;
+        }
+    );
+  valueOf = v: if v.ctor == "member" then v.kind else v.target;
+  bridge =
+    withViews: ctor: texts:
+    let
+      names = {
+        fact = v: {
+          head =
+            "thread:"
+            + builtins.unsafeDiscardStringContext (if ctor == "deliver" then v.payload.value else valueOf v);
+          relata = [
+            "loom"
+            "reed"
+          ];
+          label = if ctor == "deliver" then "delivery" else valueOf v;
+        };
+        abnormal = v: {
+          head = "ab:" + builtins.unsafeDiscardStringContext v.policy;
+          relata = [ ];
+        };
+      }
+      // (
+        if withViews then
+          {
+            supplies = [ ];
+            prior = null;
+          }
+        else
+          { }
+      );
+      application = {
+        body = genProgram.body {
+          name = "context";
+          declared = null;
+          clauses = map (emit ctor) texts;
+        };
+        context = { };
+        at = "loom";
+        when = T.term.always;
+      };
+      start = genProgram.instanceDeclarations names [ application ];
+    in
+    if withViews && !start.settled then
+      genProgram.instanceDeclarations (names // { prior = start; }) [ ]
+    else
+      start;
+  readJoined =
+    ctor: withViews:
+    map (
+      receipts:
+      let
+        result = bridge withViews ctor (map (r: r + "cloth") receipts);
+        model = genProgram.model {
+          program = genProgram.program [ "loom" "reed" ] result.declarations;
+          complete = true;
+          prior = null;
+          interpretation = [ ];
+        };
+      in
+      {
+        fired = map (v: builtins.getContext (valueOf v)) (builtins.attrValues result.firings);
+        reached =
+          map (e: builtins.getContext e.label)
+            (genProgram.ruleEdges model result.declarations).reached;
+      }
+    ) orders;
+  expectJoined =
+    ctor:
+    map (c: {
+      fired = [ c ];
+      reached = if ctor == "suppress" then [ ] else [ c ];
+    }) joined;
+
 in
 {
   flake.tests.instance-declarations = {
+    test-collapsed-member-kind-keeps-both-dependencies = {
+      expr = map (readJoined "member") [
+        false
+        true
+      ];
+      expected = builtins.genList (_: expectJoined "member") 2;
+    };
+    test-collapsed-edge-target-keeps-both-dependencies = {
+      expr = map (readJoined "edge") [
+        false
+        true
+      ];
+      expected = builtins.genList (_: expectJoined "edge") 2;
+    };
+    test-collapsed-suppress-target-keeps-both-dependencies = {
+      expr = map (readJoined "suppress") [
+        false
+        true
+      ];
+      expected = builtins.genList (_: expectJoined "suppress") 2;
+    };
+    test-distinct-firings-keep-their-own-dependencies = {
+      expr = builtins.listToAttrs (
+        map
+          (v: {
+            name = v.head;
+            value = builtins.getContext v.kind;
+          })
+          (
+            builtins.attrValues
+              (bridge false "member" [
+                (warp + "left")
+                (weft + "right")
+              ]).firings
+          )
+      );
+      expected = {
+        "thread:left" = builtins.getContext warp;
+        "thread:right" = builtins.getContext weft;
+      };
+    };
+    test-collapsed-delivery-keeps-the-first-payload = {
+      expr = map (v: builtins.getContext v.payload.value) (
+        builtins.attrValues
+          (bridge false "deliver" [
+            (warp + "cloth")
+            (weft + "cloth")
+          ]).firings
+      );
+      expected = [ (builtins.getContext warp) ];
+    };
+
     # ── LIVE CONTROL: the export is published and lowers a lone firing ──
     test-control-a-lone-firing-holds = {
       expr = (verdicts local [ (at "bolt:a" fx.pleat) ] [ pf ]).${pf};

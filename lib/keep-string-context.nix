@@ -1,8 +1,8 @@
 field: winner: others:
-builtins.foldl' (
-  kept: d:
-  let
-    value = field d;
-  in
-  if builtins.hasContext value then kept + builtins.substring 0 0 value else kept
-) winner others
+let
+  contextual = builtins.filter builtins.hasContext (map field others);
+in
+if contextual == [ ] then
+  winner
+else
+  winner + builtins.concatStringsSep "" (map (builtins.substring 0 0) contextual)
