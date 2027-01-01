@@ -171,13 +171,13 @@
           armComparison 'values.alike g (entry p.first)' gen-program-alike "$TMPDIR/traced/views.nix"
           # The exact-match call occurs in an if condition, so the trace needs parentheses.
           armComparison 'values.proved (entry peers.exact) g' gen-program-proved "$TMPDIR/traced/views.nix"
-          for arm in overwritten opaque float-argument registered-again shared-whole; do
+          for arm in overwritten opaque float-argument float-in-set float-in-list registered-again shared-whole; do
             for n in 4 16 64; do
               alike=0 proved=0
               case $arm in
                 overwritten) told="2 $n"; alike=$((n * (n - 1) / 2)) ;;
                 opaque) told="1 $n"; alike=$((n * (n - 1) / 2)) ;;
-                float-argument) told="2.5 $n"; alike=$((n * (n - 1) / 2)) ;;
+                float-argument|float-in-set|float-in-list) told="2.5 1"; proved=$((n - 1)) ;;
                 registered-again) told="3 1"; proved=$((n - 1)) ;;
                 shared-whole) told="1 $n"; alike=$((n - 1)) ;;
               esac
@@ -199,8 +199,8 @@
             done
           done
 
-          [ "$ran" = "35" ] || die runner "expected 35 evaluations, ran $ran"
-          echo "tests-process: 7 cells, every exit read unpiped, every count read" > $out
+          [ "$ran" = "47" ] || die runner "expected 47 evaluations, ran $ran"
+          echo "tests-process: 9 cells, every exit read unpiped, every count read" > $out
         ''
         + ''
           cat "$out"

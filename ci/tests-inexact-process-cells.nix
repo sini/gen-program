@@ -69,11 +69,16 @@ let
     members.plus = a: z: z + a.n + 1;
   };
 in
-{
-  overwritten = processValues (_: asSet (views.built "plus" { n = 1; } // { note = 1; })) showSet;
-  opaque = processValues opaque showSet;
-  float-argument = processValues (_: views.built "plus" { n = 1.5; }) (x: builtins.toJSON (x 1));
-  registered-again = processValues (_: asSet (changed "plus" { n = 1; })) showSet;
-  shared-whole = processValues (_: whole) showSet;
-}
-.${arm}
+if arm == "float-in-set" then
+  processValues (_: asSet (views.built "plus" { n = 1.5; })) (x: builtins.toJSON (x.f 1))
+else if arm == "float-in-list" then
+  processValues (_: [ (views.built "plus" { n = 1.5; }) ]) (x: builtins.toJSON ((builtins.head x) 1))
+else
+  {
+    overwritten = processValues (_: asSet (views.built "plus" { n = 1; } // { note = 1; })) showSet;
+    opaque = processValues opaque showSet;
+    float-argument = processValues (_: views.built "plus" { n = 1.5; }) (x: builtins.toJSON (x 1));
+    registered-again = processValues (_: asSet (changed "plus" { n = 1; })) showSet;
+    shared-whole = processValues (_: whole) showSet;
+  }
+  .${arm}

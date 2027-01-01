@@ -1,6 +1,6 @@
 # VALUES THAT ARE ALIKE OR NEARLY SO, and what gen-algebra says of two of them. Each maker is called anew for each
 # use, so no two are one by reference but `opaque`. `established`: `conservativeEq` on each construction of a
-# registry, `==` on the rest, and never one for what `==` passes over or compares by reference: a float, a
+# registry, `==` on the rest, and never one for what `==` passes over or compares by reference: a bare float, a
 # string's context, a derivation, a path, a function.
 {
   algebra,
@@ -39,6 +39,16 @@ let
     else
       !(builtins.isFloat x || builtins.isPath x || builtins.isFunction x)
       && !(builtins.isString x && builtins.hasContext x);
+  admitted =
+    x:
+    if builtins.isFloat x then
+      builtins.toJSON x != "null"
+    else if isAttrs x then
+      !(x ? outPath) && all admitted (builtins.attrValues x)
+    else if isList x then
+      all admitted x
+    else
+      inert x;
   caught =
     x:
     let
@@ -51,8 +61,9 @@ let
       false
     else if isAttrs a && (algebra.declaresSubject a || algebra.declaresSubject b) then
       algebra.conservativeEq a b
-      && inert (algebra.comparisonSubject a)
-      && inert (algebra.comparisonSubject b)
+      && admitted (algebra.comparisonSubject a)
+      && admitted (algebra.comparisonSubject b)
+      && builtins.toJSON (algebra.comparisonSubject a) == builtins.toJSON (algebra.comparisonSubject b)
     else if isAttrs a then
       !(a ? outPath || b ? outPath)
       && attrNames a == attrNames b
@@ -165,6 +176,10 @@ in
     ])
     (_: plus 1)
     (_: plus 1.0)
+    (_: plus 0.0)
+    (_: plus (0.0 * (-1.0)))
+    (_: [ (plus 0.0) ])
+    (_: [ (plus (0.0 * (-1.0))) ])
     (_: plus 1 // { note = 1; })
   ];
 }

@@ -530,9 +530,9 @@ and `supplied` do not have them.
 **One value or two.** Two givers open one view only where something shows that they give one value: a body of
 terms hands a name on as it read it; both values carry an identity of Gen, a minted one or a construction of
 `mkIntensional`; both have the same content; or `==` holds them equal and the later giver cannot hold without
-the earlier one. The second and the third do not count for a value that has a float, a string with context
-or a derivation in it, in the arguments of a construction or anywhere in a minted value, because `==` and the
-mint pass over what tells those apart and a reader does not. The second does not count either where something
+the earlier one. The second and third exclude a bare float, a string with context or a derivation. A finite float in
+a registered function's arguments is compared by its checked numeric representation, also when that
+function is in a set or list. Integer and float arguments stay distinct, as do the signs of zero. The second does not count either where something
 was written over a minted value since. Where `==` holds two values equal and nothing more is known (two
 derivations with one `outPath`), a reader is told the first whose giver holds. An integer of 2^53 or beyond
 and a float are never taken for equal here, because `==` rounds the integer. No function is ever called to
@@ -548,8 +548,10 @@ hold.
 opaque function that prevents comparing it by its declared subject, peers of the same shape may have to
 be compared one by one. To use the registered comparison for a changed function, register the new
 builder and give it a new revision. To preserve the sharing of a value containing opaque content, bind
-the whole value once and hand it on whole. A registered function with a float in its arguments also
-uses pairwise comparison today.
+the whole value once and hand it on whole. A reader that compares two separately built registrations by boxed
+`==` now sees one representative for identical finite float arguments, just as for integer arguments.
+Nonfinite arguments keep pairwise comparison. An overwritten construction that presents an integer
+subject in place of a captured float still follows the existing integer rule.
 
 A value without a digest is compared only down to 256 levels and 4096 positions. One that reaches past that,
 as an entity does whose member points back to it, is a value of its own for each closure that gives it: two
