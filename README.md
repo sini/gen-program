@@ -536,11 +536,13 @@ mint pass over what tells those apart and a reader does not. The second does not
 was written over a minted value since. Where `==` holds two values equal and nothing more is known (two
 derivations with one `outPath`), a reader is told the first whose giver holds. An integer of 2^53 or beyond
 and a float are never taken for equal here, because `==` rounds the integer. No function is ever called to
-compare it. Where a value was written is not part of it.
+compare it. Where a value was written is not part of it. So `builtins.unsafeGetAttrPos` on a given value may
+answer for another giver of an equal one.
 
 A construction of `mkIntensional` is known by its registry's member names and `revision`, its constructor and
-its arguments, also inside a set or a list. So change `revision` when what the builders capture changes: under
-one revision two such functions are one value, and a reader can be told that of a giver that does not hold.
+its arguments, also inside a set or a list. So change `revision` when a builder, or what it captures, changes:
+under one revision two such functions are one value, and a reader can be told that of a giver that does not
+hold.
 
 A value without a digest is compared only down to 256 levels and 4096 positions. One that reaches past that,
 as an entity does whose member points back to it, is a value of its own for each closure that gives it: two

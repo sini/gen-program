@@ -1602,6 +1602,121 @@ in
         b = late;
         c = late;
       });
+    # What a registered function shows beside its subject counts too: a name with a context and one without.
+    test-a-registered-function-whose-name-has-a-context-is-another =
+      let
+        f = built "plus" { n = 1; };
+        named = {
+          f = f // {
+            name = builtins.substring 0 0 withContext + f.name;
+          };
+        };
+        asked = pair (x: textOf x.f.name);
+      in
+      cell
+        [
+          [
+            "with"
+            "without"
+          ]
+          [
+            "without"
+            "with"
+          ]
+        ]
+        [
+          (asked named { inherit f; })
+          (asked { inherit f; } named)
+        ];
+    # Where a member was written is no part of a value: two equal sets round a function that each giver built, one
+    # with a member written here and one with it generated, are one value, and each reader is applied once. It is
+    # given while one of its givers holds, whether or not the positions are equal. Which giver's position a
+    # reader finds is not promised, so nothing here says it.
+    test-where-a-member-was-written-is-no-part-of-a-value =
+      let
+        written = {
+          note = "a";
+        };
+        generated = builtins.mapAttrs (_: x: x) written;
+        positionOf = builtins.unsafeGetAttrPos "note";
+        set = meta: {
+          f = built "plus" { n = 1; };
+          inherit meta;
+        };
+        reader =
+          name:
+          { x, ... }:
+          [ (say (builtins.seq (positionOf x.meta) "${name}:${x.meta.note}-${applied x.f}")) ];
+        asked =
+          struck:
+          { one, another }:
+          let
+            r = v.settle 24 v.names null (
+              v.placesOf { } {
+                a = gave { x = set one; };
+                b = gave { x = set another; };
+                r1 = reader "r1";
+                r2 = reader "r2";
+                no = { desk, ... }: map strike struck;
+                inherit other;
+              }
+            );
+            applications =
+              policy: at:
+              builtins.length (builtins.filter (f: f.view.policy == policy && f.view.at == at) (v.rowsOf r));
+          in
+          {
+            told = v.both (v.solve r);
+            applied =
+              map (applications "r1") [
+                "p"
+                "q"
+              ]
+              ++ map (applications "r2") [
+                "p"
+                "q"
+              ];
+          };
+        orders = [
+          {
+            one = written;
+            another = generated;
+          }
+          {
+            one = generated;
+            another = written;
+          }
+        ];
+        once = told: {
+          inherit told;
+          applied = [
+            1
+            1
+            1
+            1
+          ];
+        };
+        all = "other r1:a-2 r2:a-2";
+      in
+      cell
+        {
+          positionsDiffer = true;
+          first = twice (once (twice all));
+          second = twice (once (twice all));
+          both = twice (once [
+            "other"
+            all
+          ]);
+        }
+        {
+          positionsDiffer = positionOf written != positionOf generated;
+          first = map (asked [ "a" ]) orders;
+          second = map (asked [ "b" ]) orders;
+          both = map (asked [
+            "a"
+            "b"
+          ]) orders;
+        };
     # Two readers each name what they were given. Another revision, another argument and another closure keep
     # two values two at one constructor; one term, nested and built by each body, is one.
     test-what-tells-two-functions-in-a-set-apart =
