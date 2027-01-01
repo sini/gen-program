@@ -69,7 +69,12 @@ let
     members.plus = a: z: z + a.n + 1;
   };
 in
-if arm == "float-in-set" then
+if arm == "float-beside-mint" then
+  processValues (_: {
+    f = views.built "show" { s = 1.5; };
+    g = T.term.lit 3;
+  }) (x: builtins.toJSON (x.f null))
+else if arm == "float-in-set" then
   processValues (_: asSet (views.built "plus" { n = 1.5; })) (x: builtins.toJSON (x.f 1))
 else if arm == "float-in-list" then
   processValues (_: [ (views.built "plus" { n = 1.5; }) ]) (x: builtins.toJSON ((builtins.head x) 1))

@@ -113,6 +113,12 @@ in
             r = { x, ... }: [ (v.say (if [ (get x) ] == [ a ] then "a" else "b")) ];
           };
         inSet = compare (f: { inherit f; }) (x: x.f);
+        withTerm =
+          term:
+          compare (f: {
+            inherit f;
+            g = term null;
+          }) (x: x.f);
         inList = compare (f: [ f ]) builtins.head;
         beside = compare (f: {
           inherit f;
@@ -126,8 +132,18 @@ in
           (inSet 0.0 negative)
           (inList 1.0 1)
           (beside 1.5 1.5)
+          (withTerm (_: T.term.lit 3) 1 1)
+          (withTerm (_: T.term.lit 3) 1.5 1.5)
+          (withTerm (_: T.term.lit 3) 0.0 negative)
+          (withTerm (_: T.term.lit 3.0) 1.5 1.5)
+          (withTerm (_: T.term.lit 3 // { extra = v.withContext; }) 1.5 1.5)
         ];
         expected = [
+          one
+          one
+          two
+          two
+          two
           one
           one
           two

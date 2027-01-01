@@ -550,7 +550,9 @@ be compared one by one. To use the registered comparison for a changed function,
 builder and give it a new revision. To preserve the sharing of a value containing opaque content, bind
 the whole value once and hand it on whole. A reader that compares two separately built registrations by boxed
 `==` now sees one representative for identical finite float arguments, just as for integer arguments.
-Nonfinite arguments keep pairwise comparison. An overwritten construction that presents an integer
+Nonfinite arguments and typed arguments that exceed the digest's size or depth budget keep
+pairwise comparison. A float beside a list of 4,000 integers, or inside 170 nested sets, can reach
+that limit. An overwritten construction that presents an integer
 subject in place of a captured float still follows the existing integer rule.
 
 A value without a digest is compared only down to 256 levels and 4096 positions. One that reaches past that,

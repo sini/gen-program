@@ -162,7 +162,7 @@ let
                 && plain x.__mint.unmintable.subject.registry
               then
                 { compared = (x.__intensionalSelf { compared = x; }).compared or (throw "unverified arguments"); }
-              else if isAttrs x && !(isDerivation x) && !(x ? __mint) then
+              else if isAttrs x && !(isDerivation x) && !(x ? __mint && declaresSubject x) then
                 { set = builtins.mapAttrs (_: project) x; }
               else if isList x then
                 map project x
