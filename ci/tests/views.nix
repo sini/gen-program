@@ -57,28 +57,35 @@ let
     r = { x, ... }: [ (say (show x)) ];
     no = { desk, ... }: [ (strike struck) ];
   };
-  # How often a reader of `x` is fired where two bodies give it: 2 for one value, 3 for two.
-  readings =
-    x: y:
+  # How often a reader of `x` is fired beside `bodies`: once without it, and once for each value.
+  readingsOf =
+    bodies:
     builtins.length (
       builtins.filter (f: f.view.policy == "r") (
         v.rowsOf (
           v.settle 24 v.names null (
-            v.apps { } {
-              a = gave { inherit x; };
-              b = gave { x = y; };
-              r =
-                {
-                  desk,
-                  x ? null,
-                  ...
-                }:
-                [ (say (if x == null then "nobody" else "some")) ];
-            }
+            v.apps { } (
+              bodies
+              // {
+                r =
+                  {
+                    desk,
+                    x ? null,
+                    ...
+                  }:
+                  [ (say (if x == null then "nobody" else "some")) ];
+              }
+            )
           )
         )
       )
     );
+  readings =
+    x: y:
+    readingsOf {
+      a = gave { inherit x; };
+      b = gave { x = y; };
+    };
   # Both rows of a pair: the second struck, the first struck. `q` strikes nobody.
   pair =
     show: one: another:
@@ -1578,6 +1585,157 @@ in
             r = { x, ... }: [ (say (if (builtins.tryEval x).success then toString x else "thrown")) ];
           })
         ];
+    # One that was written over stands for none of its shape: equal ones that come a call later still are one.
+    test-a-written-over-function-stands-for-no-other =
+      let
+        plus = _: built "plus" { n = 1; };
+        late = { h, ... }: [ (give { x.f = plus null; }) ];
+      in
+      cell 3 (readingsOf {
+        first = gave {
+          h = 0;
+          x.f = plus null // {
+            __functor = _: z: z;
+          };
+        };
+        a = late;
+        b = late;
+        c = late;
+      });
+    # Two readers each name what they were given. Another revision, another argument and another closure keep
+    # two values two at one constructor; one term, nested and built by each body, is one.
+    test-what-tells-two-functions-in-a-set-apart =
+      let
+        of =
+          revision: captured:
+          algebra.mkIntensional identity.hashIdentity {
+            inherit revision;
+            members.plus = a: z: z + a.n + captured;
+          } "plus";
+        set = f: {
+          a.b = [ f ];
+          k = 1;
+        };
+        named =
+          name:
+          { x, ... }:
+          [ (say "${name}:${applied (builtins.head x.a.b)}") ];
+        asked =
+          one: another:
+          ask (
+            removeAttrs (two (_: "") (set one) (set another) "one") [ "r" ]
+            // {
+              r1 = named "r1";
+              r2 = named "r2";
+            }
+          );
+        twoOf = [
+          "r1:12 r2:12"
+          "r1:11 r1:12 r2:11 r2:12"
+        ];
+      in
+      cell
+        {
+          revisions = twoOf;
+          arguments = twoOf;
+          closures = twoOf;
+          oneTerm = twice "r1:11 r2:11";
+          oneTermReadings = 2;
+        }
+        {
+          revisions = asked (of "1" 9 { n = 1; }) (of "2" 10 { n = 1; });
+          arguments = asked (of "1" 0 { n = 10; }) (of "1" 0 { n = 11; });
+          closures = asked (plain 10) (plain 11);
+          oneTerm = asked (of "1" 9 { n = 1; }) (of "1" 9 { n = 1; });
+          oneTermReadings = readings (set (of "1" 9 { n = 1; })) (set (of "1" 9 { n = 1; }));
+        };
+    # The author's obligation, and no right answer: a registry whose builders capture something else owes another
+    # `revision`. Under one revision gen-algebra holds the two functions to be one, so the reader gets the
+    # struck giver's 11, where the giver that holds gave 21. Under two it gets 21.
+    test-a-revision-that-was-not-changed-is-taken-at-its-word =
+      let
+        of = revision: captured: {
+          f = algebra.mkIntensional identity.hashIdentity {
+            inherit revision;
+            members.plus = a: z: z + a.n + captured;
+          } "plus" { n = 0; };
+        };
+        asked = one: another: pair (x: applied x.f) one another;
+      in
+      cell
+        {
+          unchanged = [
+            "11"
+            "11"
+          ];
+          changed = [
+            "11"
+            "21"
+          ];
+        }
+        {
+          unchanged = asked (of "1" 10) (of "1" 20);
+          changed = asked (of "1" 10) (of "2" 20);
+        };
+    # The digest finds what to compare and decides nothing of it: with a mint that gives every shape one digest,
+    # each verdict is still that of gen-algebra's `conservativeEq`, asked member by member.
+    test-gen-algebras-comparison-decides-and-no-digest =
+      let
+        values = import ../../lib/one-value.nix {
+          inherit (algebra)
+            identityOf
+            isExact
+            conservativeEq
+            declaresSubject
+            hasDeclaredSubject
+            comparisonSubject
+            sealedCollisionEq
+            ;
+          hashIdentity =
+            kind: labels: valueOf:
+            if kind == "supplied-value" then
+              identity.hashIdentity kind labels valueOf
+            else
+              builtins.seq (identity.hashIdentity kind labels valueOf) "one";
+        };
+        kinds = import ./_fixtures/kinds.nix {
+          inherit
+            algebra
+            identity
+            T
+            v
+            ;
+        };
+        inherit (kinds) makers established;
+        shown =
+          make:
+          let
+            value = make null;
+          in
+          {
+            inherit value;
+            evidence = values.evidenceOf value;
+          };
+        pairs = builtins.concatMap (
+          a:
+          map (b: {
+            one = values.proved (shown a) (shown b);
+            right = established (a null) (b null);
+          }) makers
+        ) makers;
+        count = p: builtins.length (builtins.filter p pairs);
+      in
+      cell
+        {
+          wrong = 0;
+          one = true;
+          two = true;
+        }
+        {
+          wrong = count (p: p.one != p.right);
+          one = count (p: p.right) > builtins.length makers / 2;
+          two = count (p: !p.right) > builtins.length makers;
+        };
     # To see that two registered functions are one, neither is built: this registry ends the evaluation when it is
     # asked for the function. Nor is the member of a set that no second body gives read.
     test-a-registered-function-that-nobody-calls-is-not-built =

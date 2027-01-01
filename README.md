@@ -538,6 +538,10 @@ derivations with one `outPath`), a reader is told the first whose giver holds. A
 and a float are never taken for equal here, because `==` rounds the integer. No function is ever called to
 compare it. Where a value was written is not part of it.
 
+A construction of `mkIntensional` is known by its registry's member names and `revision`, its constructor and
+its arguments, also inside a set or a list. So change `revision` when what the builders capture changes: under
+one revision two such functions are one value, and a reader can be told that of a giver that does not hold.
+
 A value without a digest is compared only down to 256 levels and 4096 positions. One that reaches past that,
 as an entity does whose member points back to it, is a value of its own for each closure that gives it: two
 such bodies have their readers fired twice, and handed round in a circle it does not settle. Give it from one

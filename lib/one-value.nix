@@ -9,6 +9,8 @@
   conservativeEq,
   declaresSubject,
   hasDeclaredSubject,
+  comparisonSubject,
+  sealedCollisionEq,
 }:
 let
   inherit (builtins)
@@ -86,28 +88,48 @@ let
         v
     );
 
-  # Whether the shape of `v` says all of it, so that two of one shape are one. It holds only what `plain` takes,
-  # no path and no function but one that a registry built, as it was built: Gen's own identity, the declared
-  # subject, says which that is, where the mint takes it. The mark for a function then stands for no other.
-  told =
+  # No function, no path, and nothing that `plain` refuses: on these `==` is an equivalence.
+  inert =
     v:
-    let
-      members = if isList v then v else attrValues v;
-    in
-    if isAttrs v && v ? __mint && declaresSubject v then
-      hasDeclaredSubject v
-      && plain v
-      && digest "supplied-construction" v.__mint.unmintable.subject != null
-    else if isAttrs v && !(isDerivation v) || isList v then
-      !(any isFunction members) && all told members
+    if isAttrs v then
+      !(isDerivation v) && all inert (attrValues v)
+    else if isList v then
+      all inert v
     else
-      !(isPath v) && plain v;
+      !(isFunction v || isPath v) && plain v;
+  isRegistered = v: isAttrs v && v ? __mint && declaresSubject v;
+  # Whether `v` is inert but for constructions of a registry, each as it was built and over inert arguments.
+  # Such a one is compared by its declared subject, so all of `v` can be.
+  comparable =
+    v:
+    if isRegistered v then
+      inert v.__mint.unmintable.subject && hasDeclaredSubject v && plain v
+    else if isList v then
+      allComparable v
+    else if isAttrs v && !(isDerivation v) then
+      allComparable (attrValues v)
+    else
+      inert v;
+  allComparable = vs: !(any isFunction vs) && all comparable vs;
+  # `v` as gen-algebra compares it: each of those constructions stands as its subject, in the form that
+  # `sealedCollisionEq` reads, and a set of `v` under a name, so that none spells one.
+  subjectsOf =
+    v:
+    if isRegistered v then
+      { compared = comparisonSubject v; }
+    else if isAttrs v then
+      { set = builtins.mapAttrs (_: subjectsOf) v; }
+    else if isList v then
+      map subjectsOf v
+    else
+      v;
 
   # What a value shows of itself. `key`: the digest of its identity where it has one of Gen (a minted one, or a
   # construction from a registry), else of its content, else of its shape; null for a function and for one past
   # the bound, which are like no other. Two values with other keys are not equal, so only values of one key are
   # compared. `exact`: the key passes over nothing that a reader can tell apart. `by`: what the key is of,
-  # "identity", "content" or "shape". One content is enough for `==`.
+  # "identity", "content" or "shape". Only content is decided by its digest, which the mint makes of all of it;
+  # any other key finds what to compare, and gen-algebra decides.
   evidenceOf =
     v:
     let
@@ -140,7 +162,12 @@ let
     else if content != null then
       of "content" content (plain v)
     else
-      of "shape" shaped (shaped != null && told v);
+      of "shape" shaped (shaped != null && comparable v);
+  collided = x: {
+    name = "a given value";
+    mark = x.evidence.key;
+    sealed.value = subjectsOf x.value;
+  };
   # Both take records `{ value; evidence; … }`, so that a value is walked once.
   proved =
     a: b:
@@ -148,9 +175,14 @@ let
     && b.evidence.exact
     && a.evidence.key == b.evidence.key
     && (
-      a.evidence.by != "identity"
-      # An identity says nothing of what was written over the value since.
-      || orElse false (conservativeEq a.value b.value && shape a.value == shape b.value)
+      a.evidence.by == "content"
+      || orElse false (
+        if a.evidence.by == "identity" then
+          # An identity says nothing of what was written over the value since.
+          conservativeEq a.value b.value && shape a.value == shape b.value
+        else
+          sealedCollisionEq "gen-program" (collided a) (collided b)
+      )
     );
   alike =
     a: b:

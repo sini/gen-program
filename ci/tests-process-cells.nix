@@ -12,7 +12,9 @@
   genGraphSrc,
   genIdentitySrc,
   genScopeSrc,
-  # The clause count, as a string (`--argstr`).
+  # The suite's own programs of bodies that give names (`tests/_fixtures`).
+  fixtures,
+  # How many clauses, or bodies, as a string (`--argstr`).
   n ? "0",
 }:
 let
@@ -36,7 +38,8 @@ let
       identity
       ;
   };
-  t = (algebra.term identity.hashIdentity).term;
+  T = algebra.term identity.hashIdentity;
+  t = T.term;
 
   size = builtins.fromJSON n;
   # Clause i: a guarded member whose payload concatenates a literal and a covered context read, so
@@ -59,8 +62,48 @@ let
       };
     in
     builtins.deepSeq r (r.refused or false);
+
+  views = import "${fixtures}/views.nix" {
+    inherit
+      genProgram
+      prelude
+      scope
+      algebra
+      identity
+      T
+      ;
+  };
+  # `size` bodies at one place give, under one name, equal sets round a registered function, each built by the
+  # body itself, and one body reads the name. What the reader is told, and how often it was fired.
+  equalSets =
+    let
+      bodies =
+        builtins.listToAttrs (
+          builtins.genList (i: {
+            name = "g${toString i}";
+            value =
+              { desk, ... }:
+              [
+                (views.give {
+                  x = {
+                    f = views.built "plus" { n = 1; };
+                    k = 1;
+                  };
+                })
+              ];
+          }) size
+        )
+        // {
+          r = { x, ... }: [ (views.say (toString (x.f 1))) ];
+        };
+      settled = views.settle 24 views.names null (views.apps { } bodies);
+      fired = builtins.filter (f: f.view.policy == "r") (views.rowsOf settled);
+    in
+    "${builtins.head (views.both (views.solve settled))} ${toString (builtins.length fired)}";
 in
 {
+  # "2 1": told 2, once.
+  equal-sets-round-a-registered-function = equalSets;
   # `false`: the body is admitted, not refused.
   body-admitted = admitted;
 }

@@ -115,6 +115,8 @@ let
           conservativeEq
           declaresSubject
           hasDeclaredSubject
+          comparisonSubject
+          sealedCollisionEq
           ;
         inherit (identity) hashIdentity;
       };

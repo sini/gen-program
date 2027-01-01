@@ -23,7 +23,7 @@
               pkgs.gnused
             ]
           }:$PATH
-          export cells=${./tests-process-cells.nix} libSrc=${../lib}
+          export cells=${./tests-process-cells.nix} libSrc=${../lib} fixtures=${./tests/_fixtures}
           export genPreludeSrc=${inputs.gen-prelude} genAlgebraSrc=${inputs.gen-algebra}
           export genGraphSrc=${inputs.gen-scope.inputs.gen-graph} genScopeSrc=${inputs.gen-scope}
           export genIdentitySrc=${inputs.gen-scope.inputs.gen-identity}
@@ -81,6 +81,7 @@
               --argstr genGraphSrc "$genGraphSrc" \
               --argstr genIdentitySrc "$genIdentitySrc" \
               --argstr genScopeSrc "$genScopeSrc" \
+              --argstr fixtures "$fixtures" \
               --argstr n "$2" \
               "$cells" 2> "$TMPDIR/err") || rc=$?
             ran=$((ran + 1))
@@ -121,9 +122,30 @@
           [ "$got" = "$want" ] \
             || die body-success-cost "the success path of a policy body moved: $got from 1 to 32 clauses, pinned $want ($evaluatorFamily); re-anchor in the same change only after reading why"
 
+          # EQUAL SETS ROUND ONE REGISTERED FUNCTION COST THE SAME FOR EACH FURTHER BODY. Each is compared with the
+          # one that stands for its digest and not with each other, so the growth is a line: the pin is what 12
+          # bodies add to 4 and what 48 add to 16, in the four counters, per evaluator family. Compared pair by
+          # pair, the second is nine times the first and not four.
+          case $evaluatorFamily in
+            Lix) want="31226 23444 27814 836912 124958 93872 111262 3360704" ;;
+            Determinate) want="31226 23444 27814 1489056 124958 93872 111262 5969536" ;;
+            *) want="31226 23444 27814 1489056 124958 93872 111262 5969536" ;;
+          esac
+          got=
+          at equal-sets-round-a-registered-function 4 '"2 1"'
+          for n in 16 64; do
+            t1=$thunks c1=$calls p1=$primops b1=$bytes
+            at equal-sets-round-a-registered-function "$n" '"2 1"'
+            got="$got$((thunks - t1)) $((calls - c1)) $((primops - p1)) $((bytes - b1)) "
+          done
+          echo "equal-sets-cost: from 4 to 16 and from 16 to 64 bodies, $got thunks / calls / primop calls / bytes (pinned $want, $evaluatorFamily)"
+          [ "$((thunks - t1))" -gt 0 ] || die equal-sets-cost "could not measure: 48 more bodies cost nothing"
+          [ "$got" = "$want " ] \
+            || die equal-sets-cost "what a further body with an equal set costs moved: $got, pinned $want ($evaluatorFamily); re-anchor in the same change only after reading why"
+
           # 0/0 is a false pass: the runner must have executed every evaluation above.
-          [ "$ran" = "2" ] || die runner "expected 2 evaluations, ran $ran"
-          echo "tests-process: 1 cell, every exit read unpiped, every count read" > $out
+          [ "$ran" = "5" ] || die runner "expected 5 evaluations, ran $ran"
+          echo "tests-process: 2 cells, every exit read unpiped, every count read" > $out
         ''
         + ''
           cat "$out"
