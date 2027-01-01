@@ -204,6 +204,13 @@ in
       ];
       expected = builtins.genList (_: expectJoined "edge") 2;
     };
+    test-collapsed-realize-target-keeps-both-dependencies = {
+      expr = map (readJoined "realize") [
+        false
+        true
+      ];
+      expected = builtins.genList (_: expectJoined "realize") 2;
+    };
     test-collapsed-suppress-target-keeps-both-dependencies = {
       expr = map (readJoined "suppress") [
         false

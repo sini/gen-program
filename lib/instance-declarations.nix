@@ -237,7 +237,7 @@ let
               field =
                 if v.ctor == "member" then
                   "kind"
-                else if v.ctor == "edge" || v.ctor == "suppress" then
+                else if v.ctor == "edge" || v.ctor == "suppress" || v.ctor == "realize" then
                   "target"
                 else
                   null;

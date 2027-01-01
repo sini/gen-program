@@ -427,8 +427,11 @@ The model then decides, and says undefined where the program does not.
 
 Where bodies at one place give names to each other, `supplies` below does all of this for you.
 
-When repeated firings collapse, their equal member kinds and string edge or suppression targets keep
-the union of their store dependencies, while arbitrary delivery payloads keep the first firing's value.
+When repeated firings collapse, equal member kinds and string targets of `edge`, `suppress` and
+`realize` keep every source's store dependencies. The first firing supplies `deliver` and `member`
+payloads and strings inside a set target. If your namer builds an attribute name from a kind or
+target, Nix refuses the resulting contextual string, so use `builtins.unsafeDiscardStringContext`
+on the name alone in the namer.
 
 **A closure behind a door rests on what its header names.** Nobody sees into a closure, so its
 registration identifier (`refId`'s `reads`) says what it read. Every name of its header that the context
