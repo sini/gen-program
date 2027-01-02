@@ -1519,8 +1519,9 @@ in
       expected = true;
     };
 
-    test-refuse-min-comparison-when-undefined = {
-      expr = refused (
+    # `min` comparison when group is `undefined` returns `"undefined"` (not a throw)
+    test-min-comparison-when-undefined = {
+      expr =
         let
           r = genProgram.relationalProgram {
             domains = {
@@ -1554,7 +1555,7 @@ in
             prior = null;
           };
         in
-        genProgram.aggregate {
+        (genProgram.aggregate {
           source = r;
           groups = [ "g" ];
           tuples = [
@@ -1571,7 +1572,183 @@ in
             op = ">";
             bound = 0;
           };
+        }).g.decision;
+      expected = "undefined";
+    };
+
+    # A1: string `atom` in `interpretation` or string `head` in `extraDeclarations` for declared relation is refused
+    test-refuse-string-atom-interpretation-for-declared-rel = {
+      expr = refused (
+        genProgram.relationalProgram (
+          base
+          // {
+            relations = {
+              p = [ "s" ];
+            };
+            interpretation = [
+              {
+                atom = pq.atom "p" [ "s0" ];
+                verdict = "undefined";
+              }
+            ];
+            rules = [ ];
+          }
+        )
+      );
+      expected = true;
+    };
+
+    test-refuse-string-head-extra-decl-for-declared-rel = {
+      expr = refused (
+        genProgram.relationalProgram (
+          base
+          // {
+            relations = {
+              p = [ "s" ];
+            };
+            extraDeclarations = [
+              {
+                head = pq.atom "p" [ "s0" ];
+                relata = [ "s0" ];
+              }
+            ];
+            rules = [ ];
+          }
+        )
+      );
+      expected = true;
+    };
+
+    # A2 + A3: `facts` with `undefined` tuples, carried across `prior` into pass 3, protected from rule heads
+    test-facts-undefined-carried-across-prior = {
+      expr =
+        let
+          s2 = genProgram.relationalProgram {
+            domains = base.domains // {
+              g = [ "g" ];
+            };
+            facts = {
+              over = {
+                signature = [ "g" ];
+                tuples = [ ];
+                undefined = [ [ "g" ] ];
+              };
+            };
+            prior = pq;
+            relations = {
+              reject = [ "g" ];
+            };
+            rules = [
+              {
+                name = "rej";
+                head = L "reject" [ "x" ];
+                pos = [ (L "over" [ "x" ]) ];
+              }
+            ];
+            complete = true;
+          };
+          s3 = genProgram.relationalProgram {
+            domains = base.domains // {
+              g = [ "g" ];
+            };
+            facts = { };
+            prior = s2;
+            relations = {
+              later = [ "g" ];
+            };
+            rules = [
+              {
+                name = "lat";
+                head = L "later" [ "x" ];
+                pos = [ (L "reject" [ "x" ]) ];
+              }
+            ];
+            complete = true;
+          };
+        in
+        {
+          s2_over = tv s2.model (s2.atom "over" [ "g" ]);
+          s2_rej = tv s2.model (s2.atom "reject" [ "g" ]);
+          s3_over = tv s3.model (s3.atom "over" [ "g" ]);
+          s3_lat = tv s3.model (s3.atom "later" [ "g" ]);
+        };
+      expected = {
+        s2_over = "U";
+        s2_rej = "U";
+        s3_over = "U";
+        s3_lat = "U";
+      };
+    };
+
+    test-refuse-rule-head-on-undefined-fact-relation = {
+      expr = refused (
+        genProgram.relationalProgram {
+          domains = {
+            g = [ "g" ];
+          };
+          facts = {
+            over = {
+              signature = [ "g" ];
+              tuples = [ ];
+              undefined = [ [ "g" ] ];
+            };
+          };
+          relations = {
+            r = [ "g" ];
+          };
+          rules = [
+            {
+              name = "bad";
+              head = L "over" [ "x" ];
+              pos = [ (L "over" [ "x" ]) ];
+            }
+          ];
+          complete = true;
+          prior = null;
         }
+      );
+      expected = true;
+    };
+
+    # A4: `extraDeclarations` `{ rel; args; }` rejects out-of-domain arg and wrong arity
+    test-refuse-extra-decl-out-of-domain-arg = {
+      expr = refused (
+        genProgram.relationalProgram (
+          base
+          // {
+            relations = {
+              p = [ "s" ];
+            };
+            extraDeclarations = [
+              {
+                rel = "p";
+                args = [ "nobody" ];
+              }
+            ];
+            rules = [ ];
+          }
+        )
+      );
+      expected = true;
+    };
+
+    test-refuse-extra-decl-empty-args = {
+      expr = refused (
+        genProgram.relationalProgram (
+          base
+          // {
+            relations = {
+              p = [ "s" ];
+            };
+            extraDeclarations = [
+              {
+                rel = "p";
+                args = [ ];
+              }
+            ];
+            rules = [ ];
+          }
+        )
       );
       expected = true;
     };

@@ -103,10 +103,20 @@ let
             if !isAttrs spec then
               throw "gen-program.relationalProgram: fact relation ${toJSON rel} must be an attrset `{ signature; tuples; }`"
             else
-              prelude.checkOptions "gen-program.relationalProgram fact" [ "signature" "tuples" ] (
-                prelude.checkRequired "gen-program.relationalProgram fact" [ "signature" "tuples" ] spec
-              );
+              prelude.checkOptions "gen-program.relationalProgram fact"
+                [
+                  "signature"
+                  "tuples"
+                  "undefined"
+                ]
+                (
+                  prelude.checkRequired "gen-program.relationalProgram fact" [
+                    "signature"
+                    "tuples"
+                  ] spec
+                );
           inherit (builtins.seq _specOk spec) signature tuples;
+          undefined = spec.undefined or [ ];
           _sigList =
             if !isList signature then
               throw "gen-program.relationalProgram: fact relation ${toJSON rel} `signature` must be a list"
@@ -121,9 +131,10 @@ let
               throw "gen-program.relationalProgram: fact relation ${toJSON rel} references unknown domain ${toJSON d}"
           ) signature;
           domainSets = map (d: prelude.genAttrs domains.${d} (_: true)) signature;
-          _tuplesOk =
-            if !isList tuples then
-              throw "gen-program.relationalProgram: fact relation ${toJSON rel} `tuples` must be a list"
+          checkTupleList =
+            fieldName: xs:
+            if !isList xs then
+              throw "gen-program.relationalProgram: fact relation ${toJSON rel} `${fieldName}` must be a list"
             else
               all (
                 t:
@@ -140,12 +151,20 @@ let
                     else
                       true
                   ) (genList (i: i) arity)
-              ) tuples;
+              ) xs;
+          _tuplesOk = checkTupleList "tuples" tuples && checkTupleList "undefined" undefined;
+          trueKeySet = prelude.genAttrs (map toJSON tuples) (_: true);
+          overlap = filter (t: trueKeySet ? ${toJSON t}) undefined;
+          _noOverlap =
+            if overlap != [ ] then
+              throw "gen-program.relationalProgram: fact relation ${toJSON rel} tuple ${toJSON (head overlap)} cannot be both true and undefined"
+            else
+              true;
         in
-        builtins.seq (_sigOk && _tuplesOk) {
+        builtins.seq (_sigOk && _tuplesOk && _noOverlap) {
           key = rk;
           value = {
-            inherit rel tuples;
+            inherit rel tuples undefined;
             sig = signature;
           };
         };
@@ -163,6 +182,7 @@ let
                       "relation"
                       "signature"
                       "tuples"
+                      "undefined"
                     ]
                     (
                       prelude.checkRequired "gen-program.relationalProgram fact" [
@@ -731,6 +751,7 @@ let
               throw "gen-program.relationalProgram: `prior` must be `null` or a previous `relationalProgram` result";
           priorTuples = if prior == null then { } else prior._relationalMeta.allTuples;
           priorDecls = if prior == null then [ ] else prior.declarations;
+          priorInterp = if prior == null then [ ] else prior._relationalMeta.allInterp;
           priorDomainSets = if prior == null then { } else prior._relationalMeta.domainSets;
           priorModel = if prior == null then null else prior.model;
 
@@ -752,7 +773,7 @@ let
             builtins.mapAttrs (_: v: v.sig) priorRelMap
             // builtins.mapAttrs (_: v: v.sig) factMap
             // builtins.mapAttrs (_: v: v.sig) relMap;
-          frozenTableMap = priorTuples // builtins.mapAttrs (_: v: v.tuples) factMap;
+          frozenTableMap = priorTuples // builtins.mapAttrs (_: v: v.tuples ++ v.undefined) factMap;
           isFrozenFact = rk: frozenTableMap ? ${rk};
           domainSets =
             builtins.mapAttrs (
@@ -800,18 +821,46 @@ let
               true;
 
           protectedRels = priorRelMap // factMap;
-          protectedKeys = attrNames protectedRels;
+          allRelKeys = attrNames allSigs;
+
+          checkRelArgs =
+            who: rel: argsList:
+            let
+              rk = relKey "relationalProgram" rel;
+              sig = allSigs.${rk};
+            in
+            if !isList argsList || length argsList != length sig then
+              throw "gen-program.relationalProgram: ${who} for ${toJSON rel} has wrong arity (expected ${toString (length sig)})"
+            else
+              all (
+                i:
+                let
+                  id = elemAt argsList i;
+                  d = elemAt sig i;
+                in
+                if isString id && (domainSets.${d} ? ${id}) then
+                  true
+                else
+                  throw "gen-program.relationalProgram: ${who} arg ${toJSON id} is not in domain '${d}'"
+              ) (genList (i: i) (length sig));
 
           # Normalize and check `interpretation` entries:
-          #   { rel; args; verdict; } or { atom; verdict; }
-          # Refuse any entry targeting a `prior`-frozen or current fact relation (by relation key).
+          #   { rel; args; verdict; } for this program's relations, or { atom; verdict; } for plain atoms.
           parsedInterp = map (
             it:
             if !isAttrs it || !(it ? verdict) then
-              throw "gen-program.relationalProgram: each `interpretation` entry must be an attrset with `verdict` and `atom` or `{ rel; args; }`"
+              throw "gen-program.relationalProgram: each `interpretation` entry must be an attrset with `verdict` and `{ rel; args; }` (or plain `atom`)"
+            else if
+              !(elem it.verdict [
+                "true"
+                "false"
+                "undefined"
+              ])
+            then
+              throw "gen-program.relationalProgram: `interpretation` verdict must be \"true\", \"false\", or \"undefined\""
             else if it ? rel || it ? args then
               if (it ? atom) || !(it ? rel && it ? args && isList it.args) then
-                throw "gen-program.relationalProgram: `interpretation` entry must specify either `atom` or `{ rel; args; }`"
+                throw "gen-program.relationalProgram: `interpretation` entry must specify either `{ rel; args; }` or plain `atom`"
               else
                 let
                   rk = relKey "relationalProgram" it.rel;
@@ -822,24 +871,9 @@ let
                       throw "gen-program.relationalProgram: `interpretation` references unknown relation ${toJSON it.rel}"
                     else
                       true;
-                  sig = relMap.${rk}.sig;
-                  _argsOk =
-                    if length it.args != length sig then
-                      throw "gen-program.relationalProgram: `interpretation` entry for ${toJSON it.rel} has wrong arity"
-                    else
-                      all (
-                        i:
-                        let
-                          id = elemAt it.args i;
-                          d = elemAt sig i;
-                        in
-                        if isString id && (domainSets.${d} ? ${id}) then
-                          true
-                        else
-                          throw "gen-program.relationalProgram: `interpretation` arg ${toJSON id} is not in domain '${d}'"
-                      ) (genList (i: i) (length sig));
+                  _argsOk = builtins.seq _notProt (checkRelArgs "`interpretation`" it.rel it.args);
                 in
-                builtins.seq (_notProt && _argsOk) {
+                builtins.seq _argsOk {
                   entry = {
                     atom = atomOf it.rel it.args;
                     inherit (it) verdict;
@@ -857,15 +891,13 @@ let
                       [ ];
                 }
             else if !(it ? atom && isString it.atom) then
-              throw "gen-program.relationalProgram: `interpretation` entry must carry string `atom` or `{ rel; args; }`"
+              throw "gen-program.relationalProgram: `interpretation` entry must carry `{ rel; args; }` or plain string `atom`"
             else
               let
-                hits = filter (rk: atomMatchesRelKey rk it.atom) protectedKeys;
+                hits = filter (rk: atomMatchesRelKey rk it.atom) allRelKeys;
               in
               if hits != [ ] then
-                throw "gen-program.relationalProgram: `interpretation` atom '${it.atom}' targets frozen or fact relation ${
-                  toJSON protectedRels.${head hits}.rel
-                }"
+                throw "gen-program.relationalProgram: `interpretation` cannot pass string `atom` for declared relation; use `{ rel; args; verdict; }`"
               else
                 {
                   entry = {
@@ -875,16 +907,58 @@ let
                 }
           ) rawInterpretation;
 
-          interpretation = map (x: x.entry) parsedInterp;
+          factUndefinedInterp = concatMap (
+            rk:
+            let
+              f = factMap.${rk};
+            in
+            map (tuple: {
+              atom = atomOf f.rel tuple;
+              verdict = "undefined";
+            }) f.undefined
+          ) (attrNames factMap);
 
-          # Normalize and check `extraDeclarations` against `protectedRels` BY RELATION KEY, never relata!
+          interpretation = priorInterp ++ factUndefinedInterp ++ map (x: x.entry) parsedInterp;
+
+          # Normalize and check `extraDeclarations`:
+          #   { rel; args; pos?; neg?; ... } for this program's relations, or plain `declarationRecord`.
+          normalizeExtraLit =
+            lit:
+            if isAttrs lit then
+              let
+                _litOk =
+                  prelude.checkOptions "gen-program.relationalProgram extraDeclaration literal" [ "rel" "args" ]
+                    (
+                      prelude.checkRequired "gen-program.relationalProgram extraDeclaration literal" [ "rel" "args" ] lit
+                    );
+                rk = builtins.seq _litOk (relKey "relationalProgram" lit.rel);
+                _known =
+                  if allSigs ? ${rk} then
+                    true
+                  else
+                    throw "gen-program.relationalProgram: extraDeclaration literal references unknown relation ${toJSON lit.rel}";
+              in
+              builtins.seq (_known && checkRelArgs "extraDeclaration literal" lit.rel lit.args) (
+                atomOf lit.rel lit.args
+              )
+            else if isString lit then
+              let
+                hits = filter (rk: atomMatchesRelKey rk lit) allRelKeys;
+              in
+              if hits != [ ] then
+                throw "gen-program.relationalProgram: extraDeclaration literal cannot pass string atom for declared relation; use `{ rel; args; }`"
+              else
+                lit
+            else
+              throw "gen-program.relationalProgram: extraDeclaration literal must be `{ rel; args; }` or a plain string";
+
           parsedExtraDecls = map (
             rawD:
             if !isAttrs rawD then
               throw "gen-program.relationalProgram: each `extraDeclarations` entry must be an attrset"
             else if rawD ? rel || rawD ? args then
               if (rawD ? head) || !(rawD ? rel && rawD ? args && isList rawD.args) then
-                throw "gen-program.relationalProgram: `extraDeclarations` entry must specify either `head` or `{ rel; args; }`, not both"
+                throw "gen-program.relationalProgram: `extraDeclarations` entry must specify either `{ rel; args; }` or plain `head`, not both"
               else
                 let
                   rk = relKey "relationalProgram" rawD.rel;
@@ -895,7 +969,20 @@ let
                       throw "gen-program.relationalProgram: extraDeclaration references unknown relation ${toJSON rawD.rel}"
                     else
                       true;
-                  d = builtins.seq _notProt (
+                  _argsOk = builtins.seq _notProt (checkRelArgs "extraDeclaration" rawD.rel rawD.args);
+                  _posList =
+                    if !(rawD ? pos) || isList rawD.pos then
+                      true
+                    else
+                      throw "gen-program.relationalProgram: extraDeclaration `pos` must be a list";
+                  _negList =
+                    if !(rawD ? neg) || isList rawD.neg then
+                      true
+                    else
+                      throw "gen-program.relationalProgram: extraDeclaration `neg` must be a list";
+                  normPos = builtins.seq _posList (map normalizeExtraLit (rawD.pos or [ ]));
+                  normNeg = builtins.seq _negList (map normalizeExtraLit (rawD.neg or [ ]));
+                  d = builtins.seq _argsOk (
                     rulesLib.declarationRecord (
                       removeAttrs rawD [
                         "rel"
@@ -904,6 +991,8 @@ let
                       // {
                         head = atomOf rawD.rel rawD.args;
                         relata = rawD.args;
+                        pos = normPos;
+                        neg = normNeg;
                       }
                     )
                   );
@@ -921,12 +1010,10 @@ let
             else
               let
                 d = rulesLib.declarationRecord rawD;
-                hits = filter (rk: atomMatchesRelKey rk d.head) protectedKeys;
+                hits = filter (rk: atomMatchesRelKey rk d.head) allRelKeys;
               in
               if hits != [ ] then
-                throw "gen-program.relationalProgram: extraDeclaration head '${d.head}' targets frozen or fact relation ${
-                  toJSON protectedRels.${head hits}.rel
-                }"
+                throw "gen-program.relationalProgram: extraDeclaration cannot pass string `head` for declared relation; use `{ rel; args; }`"
               else
                 {
                   decl = d;
@@ -975,9 +1062,9 @@ let
               if factIndex ? ${rk} then factIndex.${rk} else derivedIndex.${rk};
           };
 
-          allFactKeys =
-            (if prior == null then { } else prior._relationalMeta.factKeys)
-            // builtins.mapAttrs (_: _: true) factMap;
+          unconditionalFactKeys =
+            (if prior == null then { } else prior._relationalMeta.unconditionalFactKeys)
+            // builtins.mapAttrs (_: _: true) (prelude.filterAttrs (_: f: f.undefined == [ ]) factMap);
 
           derivedDecls = concatMap (
             r:
@@ -989,7 +1076,7 @@ let
               {
                 head = atomOf r.head.rel headIds;
                 pos = map (l: atomOf l.rel (map (resolveArg env) l.args)) (
-                  filter (l: !(allFactKeys ? ${relKey "relationalProgram" l.rel})) r.pos
+                  filter (l: !(unconditionalFactKeys ? ${relKey "relationalProgram" l.rel})) r.pos
                 );
                 neg = map (l: atomOf l.rel (map (resolveArg env) l.args)) (r.neg or [ ]);
                 relata = headIds;
@@ -1029,8 +1116,8 @@ let
           _relationalMeta = {
             allRels = factMap // relMap // priorRelMap;
             allTuples = frozenTableMap // derivedTuples;
-            factKeys = allFactKeys;
-            inherit domainSets;
+            allInterp = interpretation;
+            inherit unconditionalFactKeys domainSets;
           };
         }
       );
@@ -1212,8 +1299,15 @@ let
           fromInterval aggRecord.countBounds.min aggRecord.countBounds.max
         else if comparison.measure == "sum" then
           fromInterval aggRecord.sumBounds.min aggRecord.sumBounds.max
+        else if comparison.measure == "min" then
+          if aggRecord.minBounds == null then
+            "undefined"
+          else
+            fromInterval aggRecord.minBounds.min aggRecord.minBounds.max
+        else if aggRecord.maxBounds == null then
+          "undefined"
         else
-          throw "gen-program.aggregate: cannot compare '${comparison.measure}' on group '${groupName}' while status is '${aggRecord.status}' (only 'count' and 'sum' carry bounds under uncertainty)"
+          fromInterval aggRecord.maxBounds.min aggRecord.maxBounds.max
       )
     );
 
@@ -1311,6 +1405,22 @@ let
               min = defSum + negUncertainSum;
               max = defSum + posUncertainSum;
               monotone = all (c: c.value >= 0) members;
+            };
+        minBounds =
+          if status == "withheld" || defTrue == [ ] then
+            null
+          else
+            {
+              min = minOf (defTrue ++ uncertain);
+              max = minOf defTrue;
+            };
+        maxBounds =
+          if status == "withheld" || defTrue == [ ] then
+            null
+          else
+            {
+              min = maxOf defTrue;
+              max = maxOf (defTrue ++ uncertain);
             };
         undefinedMembers = map (c: c.member) undefs;
         withheldMembers = map (c: c.member) withhelds;
@@ -1410,19 +1520,34 @@ let
           withheldSet = prelude.genAttrs model.withheldAtoms (_: true);
           byGroup = groupBy (t: t.group) (builtins.seq _checkTuplesList tuples);
         in
-        listToAttrs (
-          map (g: {
-            name = g;
-            value = foldGroup {
-              inherit
-                model
-                withheldSet
-                byGroup
-                checkMemberAtom
-                comparison
-                ;
-            } g;
-          }) groups
+        let
+          groupResults = listToAttrs (
+            map (g: {
+              name = g;
+              value = foldGroup {
+                inherit
+                  model
+                  withheldSet
+                  byGroup
+                  checkMemberAtom
+                  comparison
+                  ;
+              } g;
+            }) groups
+          );
+        in
+        groupResults
+        // (
+          if comparison == null || (groupSet ? facts) then
+            { }
+          else
+            {
+              facts = domain: {
+                signature = [ domain ];
+                tuples = map (g: [ g ]) (filter (g: groupResults.${g}.decision == "true") groups);
+                undefined = map (g: [ g ]) (filter (g: groupResults.${g}.decision == "undefined") groups);
+              };
+            }
         )
       );
 in

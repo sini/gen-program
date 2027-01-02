@@ -713,10 +713,11 @@ agg.g # { group = "g"; status = "exact"; count = 1; sum = 2; min = 2; max = 2; d
   derived relations; rules targeting fact or `prior`-frozen relations; re-declaring `prior`
   relations in `facts` or `relations`; unknown relations or wrong arities; constants outside their
   domain; unbound head or negated variables; variables across mismatched domains; duplicate rules;
-  `extraDeclarations` targeting frozen or fact relations; unresolved relata in `extraDeclarations`;
-  undeclared groups; unknown atoms or ambiguous tuples carrying both `atom` and `{ rel; args; }`;
-  non-integer tuple weights; conflicting duplicate `(group, member)` tuples; missing or
-  non-integer group bounds; and `min`/`max` comparisons while group `status != "exact"`.
+  `extraDeclarations` targeting frozen or fact relations or carrying wrong arity / out-of-domain args;
+  unresolved relata in `extraDeclarations`; string-encoded `atom` / `head` for declared relations
+  (use `{ rel; args; }`); undeclared groups; unknown atoms or ambiguous tuples carrying both `atom`
+  and `{ rel; args; }`; non-integer tuple weights; conflicting duplicate `(group, member)` tuples;
+  and missing or non-integer group bounds.
 - **Scaling note**: recursion over two derived literals stays quadratic in `gen-scope`'s own
   rounds whatever is grounded.
 
