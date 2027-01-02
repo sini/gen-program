@@ -1546,6 +1546,44 @@ in
       expectedError.msg = exactly "gen-program.instanceDeclarations: 'late' at 'p' was held in `prior` and is neither held nor applied here";
     };
 
+    test-prior-with-held-body-lost-at-round-two-of-four = {
+      expr =
+        let
+          b0 = { desk, ... }: [ (pendingFix.v.give { n0 = 1; }) ];
+          b1 =
+            {
+              desk,
+              n0 ? null,
+              ...
+            }:
+            if n0 != null then [ (pendingFix.v.give { n1 = 1; }) ] else [ ];
+          b2 =
+            {
+              desk,
+              n1 ? null,
+              ...
+            }:
+            if n1 != null then [ (pendingFix.v.say "done") ] else [ ];
+          fx = pendingFix.anything;
+          h = [
+            {
+              policy = "late";
+              at = "p";
+              when = pendingFix.t.always;
+            }
+          ];
+          r1 = pendingFix.call fx h null [
+            (pendingFix.app { } "b0" b0)
+            (pendingFix.app { } "b1" b1)
+            (pendingFix.app { } "b2" b2)
+          ];
+          # Drop `late` at round 2 of 4 while views are still firing (still not settled).
+          r2 = pendingFix.call fx [ ] r1 [ ];
+        in
+        r2.settled;
+      expectedError.msg = exactly "gen-program.instanceDeclarations: 'late' at 'p' was held in `prior` and is neither held nor applied here";
+    };
+
     test-effects-rejects-bad-binds = {
       expr =
         (pendingFix.call

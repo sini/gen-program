@@ -851,87 +851,66 @@ let
   assembled = bridge.assemble allRows {
     applications = attrValues apps;
     views =
-      let
-        base = {
-          ways =
-            let
-              of = mapAttrs (_: waysOf) apps;
-            in
-            x: of.${x.key} x.picks;
-          # The names a body gives itself. It can lack one of them in a view, and no atom says that nobody else
-          # gives it, so that absence counts as unnamed.
-          own =
-            r:
-            let
-              here = listed.${r.view.at} or { };
-            in
-            filter (n: here ? ${n} && any (e: any (g: g.app == r.x.key) e.givers) here.${n}) (
-              attrNames (r.mint.absent or { })
-            );
-          # The entries each firing gives. Its head says that it gives them, so firings that share one must give
-          # the same; else a reader of one would be answered by the other.
-          gives = mapAttrs (_: map (g: g.entry)) (
-            groupBy (g: g.id) (
-              concatMap (
-                e:
-                map (
-                  g:
-                  g
-                  // {
-                    # A body that reads the name must not find its own firing under another's head.
-                    entry = if (asked.${g.at}.${g.n}.by or { }) ? ${g.app} then "${e.tag} by ${g.app}" else e.tag;
-                  }
-                ) e.givers
-              ) (concatMap (here: concatLists (attrValues here)) (attrValues listed))
-            )
+      (
+        if names ? pending then
+          {
+            inherit (unheard) unknown heads;
+            mayComeAny = x: if unheard.waits && x.whole then unheard.mayComeAny x.app.at else [ ];
+          }
+        else
+          { }
+      )
+      // {
+        ways =
+          let
+            of = mapAttrs (_: waysOf) apps;
+          in
+          x: of.${x.key} x.picks;
+        # The names a body gives itself. It can lack one of them in a view, and no atom says that nobody else
+        # gives it, so that absence counts as unnamed.
+        own =
+          r:
+          let
+            here = listed.${r.view.at} or { };
+          in
+          filter (n: here ? ${n} && any (e: any (g: g.app == r.x.key) e.givers) here.${n}) (
+            attrNames (r.mint.absent or { })
           );
-          coordinates =
-            named:
-            concatMap (x: named true x.app.at (attrNames (broughtBy x))) (attrValues apps)
-            ++ concatMap (at: named false at (attrNames given.${at})) (attrNames given);
-          # A given name is there while a firing gives it.
-          supplied =
-            coordinate:
+        # The entries each firing gives. Its head says that it gives them, so firings that share one must give
+        # the same; else a reader of one would be answered by the other.
+        gives = mapAttrs (_: map (g: g.entry)) (
+          groupBy (g: g.id) (
             concatMap (
-              at:
-              concatMap (
-                n:
-                map (h: coordinate n at // { when = tm.has h; }) (heldBy (concatMap (e: e.givers) given.${at}.${n}))
-              ) (attrNames given.${at})
-            ) (attrNames given);
-        };
-      in
-      if names ? pending then
-        base
-        // {
-          inherit (unheard) unknown heads;
-          ways =
-            let
-              of = mapAttrs (_: waysOf) apps;
-            in
-            x:
-            let
-              ws = of.${x.key} x.picks;
-            in
-            if unheard.waits && x.whole then
-              let
-                extra = unheard.mayComeAny x.app.at;
-              in
-              if extra == [ ] then ws else map (w: extra ++ w) ws
-            else
-              ws;
-        }
-      else
-        base;
+              e:
+              map (
+                g:
+                g
+                // {
+                  # A body that reads the name must not find its own firing under another's head.
+                  entry = if (asked.${g.at}.${g.n}.by or { }) ? ${g.app} then "${e.tag} by ${g.app}" else e.tag;
+                }
+              ) e.givers
+            ) (concatMap (here: concatLists (attrValues here)) (attrValues listed))
+          )
+        );
+        coordinates =
+          named:
+          concatMap (x: named true x.app.at (attrNames (broughtBy x))) (attrValues apps)
+          ++ concatMap (at: named false at (attrNames given.${at})) (attrNames given);
+        # A given name is there while a firing gives it.
+        supplied =
+          coordinate:
+          concatMap (
+            at:
+            concatMap (
+              n:
+              map (h: coordinate n at // { when = tm.has h; }) (heldBy (concatMap (e: e.givers) given.${at}.${n}))
+            ) (attrNames given.${at})
+          ) (attrNames given);
+      };
   };
-  priorHeld = was.held or { };
-  missingHeld =
-    if priorHeld == { } then
-      [ ]
-    else if !(names ? pending) then
-      throw "${who}: `prior` held pending bodies, so this call cannot omit `pending`"
-    else
-      builtins.filter (k: !(unheard.held ? ${k}) && !(apps ? ${k})) (attrNames priorHeld);
+  priorHeld = was.held;
+  missingHeld = builtins.filter (k: !(unheard.held ? ${k}) && !(apps ? ${k})) (attrNames priorHeld);
   checkMissingHeld =
     if missingHeld == [ ] then
       true
@@ -946,12 +925,13 @@ if prior.refused or false then
   prior
 else if refused != [ ] then
   (head refused).fired.refusal // { settled = false; }
+else if was ? held && !(names ? pending) then
+  throw "${who}: `prior` held pending bodies, so this call cannot omit `pending`"
 else
   builtins.seq
     (
-      checkMissingHeld
-      && (added == [ ] || bridge.apart (attrValues was.apps ++ added))
-      && (!(names ? pending) || unheard.checked)
+      (added == [ ] || bridge.apart (attrValues was.apps ++ added))
+      && (!(names ? pending) || ((!(was ? held) || checkMissingHeld) && unheard.checked))
     )
     {
       settled = views == [ ];
