@@ -399,6 +399,9 @@ let
         else
           true;
       says = "gen-program:says";
+      # Who names neither what it gives nor the fact of it may give a name whose fact a condition reads, also where
+      # a rule or somebody pending states that atom. So each rests on those givers, by one atom for all of them.
+      givesAny = "gen-program:gives";
       onlyIf =
         atom:
         scope.mkRule {
@@ -419,6 +422,13 @@ let
           ++ builtins.concatMap (
             m: map (onlyIf m.head) (builtins.filter (a: readAll ? ${a}) m.concludes)
           ) anything.wrong
+          ++ (
+            if wildOpen == [ ] then
+              [ ]
+            else
+              map (m: onlyIf m.head givesAny) wildOpen
+              ++ map (onlyIf givesAny) (builtins.filter (a: !(said ? ${a})) (builtins.attrNames readAll))
+          )
         )
         // {
           pending = {

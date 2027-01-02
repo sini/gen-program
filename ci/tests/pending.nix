@@ -1061,6 +1061,47 @@ in
           };
           asked = [ "calm" ];
         }).answers;
+    # `c` rests on the absence of a fact that `b` names and never says. `w` names no names, comes two turns later, and
+    # gives the name of that fact: no yes before he is heard.
+    test-a-stated-atom-may-still-be-a-name-that-somebody-gives =
+      let
+        hue =
+          (v.suppliedFact {
+            name = "hue";
+            at = "p";
+          }).head;
+        place = {
+          bodies = {
+            b = { desk, ... }: [ ];
+            c = clock;
+            d = { desk, ... }: [ (say "late") ];
+            e = { desk, ... }: [ (say "early") ];
+            w = { desk, ... }: [ (give { hue = 1; }) ];
+          };
+          when = {
+            c = t.not (t.has hue);
+            d = t.has (said "early");
+            w = t.has (said "late");
+          };
+          effects = effects {
+            b.concludes = [ hue ];
+            c.concludes = [ (said "calm") ];
+            d.concludes = [ (said "late") ];
+            e.concludes = [ (said "early") ];
+            w.binds.except = [ "desk" ];
+          };
+          asked = [ "calm" ];
+        };
+      in
+      cell
+        {
+          turns = [ "no" ];
+          everybodyHeard = "no";
+        }
+        {
+          turns = (ask place).answers;
+          everybodyHeard = flag (p.whole place) (said "calm");
+        };
     # Twice the bodies, twice the further declarations: no rule for each pair.
     test-who-suppresses-all-but-some-writes-no-rule-for-each-pair =
       let

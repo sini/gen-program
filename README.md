@@ -649,6 +649,8 @@ What it says for `waiting` is what it may still do, and nobody holds it to that.
 - `binds` that lists no names (`null` or `except`) beside a closed `concludes` is refused by name when a condition
   reads an atom that no rule and no pending body's `concludes` states, for it may be the `suppliedFact` of a name
   that is still to come. List the names, set `concludes = null`, or name the atom for the body that states it.
+  An atom that is stated may be that fact as well. So until that giver is heard nothing that rests on the atom, or on
+  its absence, is a yes.
 
 A caller's own rules are seen where a condition reads an atom; where in your structure a pending body bears is yours
 to say, by `has` of its `fact`.
