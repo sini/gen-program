@@ -236,15 +236,7 @@ let
             let
               given = prelude.checkRequired "gen-program.declaration" [ "head" "relata" ] args;
             in
-            if given ? __unnamedAbsence then
-              removeAttrs given [ "__unnamedAbsence" ]
-            else if given ? __pending then
-              removeAttrs given [
-                "__pending"
-                "undefined"
-              ]
-            else
-              given
+            if given ? __unnamedAbsence then removeAttrs given [ "__unnamedAbsence" ] else given
           );
       inherit (a) head relata;
       pos = a.pos or [ ];
@@ -302,8 +294,6 @@ let
             label
             promote
             ;
-          ${if args ? __pending then "__pending" else null} = args.__pending;
-          ${if args ? __pending then "undefined" else null} = true;
         }
     );
 
@@ -383,6 +373,7 @@ let
           builtins.concatMap (r: r.pos ++ r.neg) rules
         )
       );
+      openWild = builtins.filter (a: !(ruleHeads ? ${a}) && !(said ? ${a})) (builtins.attrNames readAll);
       anything = builtins.partition (m: m.concludes == null) marks;
       says = "gen-program:says";
       onlyIf =
@@ -402,16 +393,7 @@ let
             map (m: onlyIf m.head says) anything.right ++ map (onlyIf says) openWhenNull
         )
         ++ builtins.concatMap (
-          m:
-          map (onlyIf m.head) (
-            m.concludes
-            ++ (
-              if m.wildBinds && m.hasSupplied then
-                builtins.filter (a: !(ruleHeads ? ${a}) && !(said ? ${a})) (builtins.attrNames readAll)
-              else
-                [ ]
-            )
-          )
+          m: map (onlyIf m.head) (m.concludes ++ (if m.wildBinds && m.hasSupplied then openWild else [ ]))
         ) anything.wrong
       )
       // {
@@ -425,9 +407,23 @@ let
   program =
     frozen: declarations:
     let
-      unresolved = unresolvedRelata frozen declarations;
       # What `instanceDeclarations` marked: an absence that no atom names, or who has not been heard.
       marked = builtins.filter (d: d ? __unnamedAbsence || d ? __pending) declarations;
+      clean =
+        if marked == [ ] then
+          declarations
+        else
+          map (
+            d:
+            if d ? __pending then
+              removeAttrs d [
+                "__pending"
+                "undefined"
+              ]
+            else
+              d
+          ) declarations;
+      unresolved = unresolvedRelata frozen clean;
     in
     if unresolved != [ ] then
       throw "gen-program: ${quoteAll unresolved} is not in the frozen set handed to this pass, so it does not resolve. A pass may name only relata that a strictly earlier pass has settled: hand it that pass's result as `frozen`, or move the rule into a later pass."

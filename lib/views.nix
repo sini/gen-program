@@ -323,7 +323,6 @@ let
           inherit (r.view) at;
           app = r.x.key;
           round = was.round + 1;
-          held = if names ? pending then unheard.held else { };
           tag = "${id}:${n}";
           value = view.payload.${n};
           evidence = values.evidenceOf value;
@@ -471,7 +470,6 @@ let
           name
           // {
             round = was.round + 1;
-            held = if names ? pending then unheard.held else { };
             landed = if name.round == was.round + 1 then name.landed else { };
             joined = false;
             leant = [ ];
@@ -521,7 +519,6 @@ let
             removeAttrs g [ "on" ]
             // {
               round = was.round + 1;
-              held = if names ? pending then unheard.held else { };
               rank = count + i;
             }
           ) parted.wrong
@@ -853,67 +850,79 @@ let
   ) listed;
   assembled = bridge.assemble allRows {
     applications = attrValues apps;
-    views = (if names ? pending then { inherit (unheard) unknown heads; } else { }) // {
-      ways =
-        let
-          of = mapAttrs (_: waysOf) apps;
-        in
-        if names ? pending then
-          x:
-          let
-            ws = of.${x.key} x.picks;
-          in
-          if unheard.waits && x.whole then
+    views =
+      let
+        base = {
+          ways =
             let
-              extra = unheard.mayComeAny x.app.at;
+              of = mapAttrs (_: waysOf) apps;
             in
-            if extra == [ ] then ws else map (w: extra ++ w) ws
-          else
-            ws
-        else
-          x: of.${x.key} x.picks;
-      # The names a body gives itself. It can lack one of them in a view, and no atom says that nobody else
-      # gives it, so that absence counts as unnamed.
-      own =
-        r:
-        let
-          here = listed.${r.view.at} or { };
-        in
-        filter (n: here ? ${n} && any (e: any (g: g.app == r.x.key) e.givers) here.${n}) (
-          attrNames (r.mint.absent or { })
-        );
-      # The entries each firing gives. Its head says that it gives them, so firings that share one must give
-      # the same; else a reader of one would be answered by the other.
-      gives = mapAttrs (_: map (g: g.entry)) (
-        groupBy (g: g.id) (
-          concatMap (
-            e:
-            map (
-              g:
-              g
-              // {
-                # A body that reads the name must not find its own firing under another's head.
-                entry = if (asked.${g.at}.${g.n}.by or { }) ? ${g.app} then "${e.tag} by ${g.app}" else e.tag;
-              }
-            ) e.givers
-          ) (concatMap (here: concatLists (attrValues here)) (attrValues listed))
-        )
-      );
-      coordinates =
-        named:
-        concatMap (x: named true x.app.at (attrNames (broughtBy x))) (attrValues apps)
-        ++ concatMap (at: named false at (attrNames given.${at})) (attrNames given);
-      # A given name is there while a firing gives it.
-      supplied =
-        coordinate:
-        concatMap (
-          at:
-          concatMap (
-            n:
-            map (h: coordinate n at // { when = tm.has h; }) (heldBy (concatMap (e: e.givers) given.${at}.${n}))
-          ) (attrNames given.${at})
-        ) (attrNames given);
-    };
+            x: of.${x.key} x.picks;
+          # The names a body gives itself. It can lack one of them in a view, and no atom says that nobody else
+          # gives it, so that absence counts as unnamed.
+          own =
+            r:
+            let
+              here = listed.${r.view.at} or { };
+            in
+            filter (n: here ? ${n} && any (e: any (g: g.app == r.x.key) e.givers) here.${n}) (
+              attrNames (r.mint.absent or { })
+            );
+          # The entries each firing gives. Its head says that it gives them, so firings that share one must give
+          # the same; else a reader of one would be answered by the other.
+          gives = mapAttrs (_: map (g: g.entry)) (
+            groupBy (g: g.id) (
+              concatMap (
+                e:
+                map (
+                  g:
+                  g
+                  // {
+                    # A body that reads the name must not find its own firing under another's head.
+                    entry = if (asked.${g.at}.${g.n}.by or { }) ? ${g.app} then "${e.tag} by ${g.app}" else e.tag;
+                  }
+                ) e.givers
+              ) (concatMap (here: concatLists (attrValues here)) (attrValues listed))
+            )
+          );
+          coordinates =
+            named:
+            concatMap (x: named true x.app.at (attrNames (broughtBy x))) (attrValues apps)
+            ++ concatMap (at: named false at (attrNames given.${at})) (attrNames given);
+          # A given name is there while a firing gives it.
+          supplied =
+            coordinate:
+            concatMap (
+              at:
+              concatMap (
+                n:
+                map (h: coordinate n at // { when = tm.has h; }) (heldBy (concatMap (e: e.givers) given.${at}.${n}))
+              ) (attrNames given.${at})
+            ) (attrNames given);
+        };
+      in
+      if names ? pending then
+        base
+        // {
+          inherit (unheard) unknown heads;
+          ways =
+            let
+              of = mapAttrs (_: waysOf) apps;
+            in
+            x:
+            let
+              ws = of.${x.key} x.picks;
+            in
+            if unheard.waits && x.whole then
+              let
+                extra = unheard.mayComeAny x.app.at;
+              in
+              if extra == [ ] then ws else map (w: extra ++ w) ws
+            else
+              ws;
+        }
+      else
+        base;
   };
   priorHeld = was.held or { };
   missingHeld =
@@ -986,7 +995,6 @@ else
           supply
           ;
         round = was.round + 1;
-        held = if names ? pending then unheard.held else { };
         leaning = settled.leant;
         inherit (settled) count;
         # The entries that got a giver, by name: whoever reads the name is looked at again.
@@ -1006,5 +1014,6 @@ else
             ) (attrNames name.landed)
           ) (groupBy (g: g.n) here)
         ) (groupBy (g: g.at) (givers ++ settled.moved));
-      };
+      }
+      // (if names ? pending then { inherit (unheard) held; } else { });
     }

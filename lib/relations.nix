@@ -1016,7 +1016,22 @@ let
                     record = rawD // posOverride // negOverride;
                     seed = [ ];
                   };
-              d = builtins.seq (_posList && _negList) (rulesLib.declarationRecord headInfo.record);
+              d =
+                if rawD ? __pending then
+                  builtins.seq (_posList && _negList) (
+                    rulesLib.declarationRecord (
+                      removeAttrs headInfo.record [
+                        "__pending"
+                        "undefined"
+                      ]
+                    )
+                    // {
+                      inherit (rawD) __pending;
+                      ${if rawD ? undefined then "undefined" else null} = rawD.undefined;
+                    }
+                  )
+                else
+                  builtins.seq (_posList && _negList) (rulesLib.declarationRecord headInfo.record);
               _headNotStrRel =
                 if isTypedHead then
                   true
