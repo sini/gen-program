@@ -182,15 +182,27 @@ let
       # place the decision lives.
       posSet = prelude.genAttrs (scope.Pos interpretation) (_: true);
 
-      # Bit j of the candidate index selects undefined atom j. `bitAnd` against a precomputed
-      # power table keeps the selection flat — Nix publishes no shift builtin, and a per-candidate
-      # exponentiation would put a fold inside a fold for a value that does not change.
-      powers = prelude.genList pow2 contested;
-      positions = prelude.genList (j: j) contested;
+      # Only contested atoms that occur in some rule's `neg` can change `scope.reduct program guess`:
+      # every other atom's membership in a stable model is determined by the least model of the
+      # reduct. By VGRS Corollary 5.7 (and deflationary interpreted WFS), every stable model M of
+      # `P′` satisfies `trueAtoms ⊆ M ⊆ trueAtoms ∪ undefinedAtoms`, so M agrees automatically with
+      # `guess = trueSet ∪ S` (`S ⊆ open`) on every negated atom outside `open` (`trueAtoms` stay in
+      # M; `falseAtoms` stay out). Thus `M = lfp_{⊇Pos(I)} T_{P/guess}` is a stable model of `P′`
+      # iff M agrees with `guess` on `open`.
+      #
+      # Bit j of the candidate index selects negated contested atom j. `bitAnd` against a
+      # precomputed power table keeps the selection flat — Nix publishes no shift builtin, and a
+      # per-candidate exponentiation would put a fold inside a fold for a value that does not
+      # change.
+      negated = prelude.genAttrs (prelude.concatMap (r: r.neg) program.rules) (_: true);
+      open = builtins.filter (a: negated ? ${a}) undefined;
+      guesses = prelude.length open;
+      powers = prelude.genList pow2 guesses;
+      positions = prelude.genList (j: j) guesses;
       selectedAt =
         i:
         prelude.concatMap (
-          j: prelude.optional (builtins.bitAnd i (prelude.elemAt powers j) != 0) (prelude.elemAt undefined j)
+          j: prelude.optional (builtins.bitAnd i (prelude.elemAt powers j) != 0) (prelude.elemAt open j)
         ) positions;
       candidateAt = i: trueSet // prelude.genAttrs (selectedAt i) (_: true);
 
@@ -199,7 +211,7 @@ let
       # `lfp T_{(P′)/M} = lfp_{⊇Pos(I)} T_{P/M}`, so seeding the door with the carried-true atoms
       # IS evaluating the criterion on `P′`. An unseeded predicate computes `lfp T_{P/M}` and
       # therefore FALSELY REFUSES a program whose stable model rests on an externally-true atom.
-      isStable = guess: (scope.leastModel posSet (scope.reduct program guess)).derived == guess;
+      modelOf = guess: (scope.leastModel posSet (scope.reduct program guess)).derived;
 
       step =
         acc:
@@ -208,7 +220,8 @@ let
         else
           let
             guess = candidateAt acc.index;
-            stable = isStable guess;
+            m = modelOf guess;
+            stable = builtins.all (a: (m ? ${a}) == (guess ? ${a})) open;
           in
           {
             found = stable;
@@ -216,7 +229,7 @@ let
             tested = acc.tested + 1;
             # Forced to weak head normal form each round like every other field, which performs
             # the update rather than accumulating one thunk per candidate.
-            witness = if stable then guess else acc.witness;
+            witness = if stable then m else acc.witness;
           };
 
       final = prelude.iterateBounded scope.forceFields step {
@@ -224,7 +237,7 @@ let
         index = 0;
         tested = 0;
         witness = { };
-      } (prelude.genList (i: i) (pow2 contested));
+      } (prelude.genList (i: i) (pow2 guesses));
     in
     if contested == 0 then
       {
@@ -235,11 +248,11 @@ let
         searched = false;
         candidatesTested = 0;
       }
-    else if contested > budget.contested then
+    else if guesses > budget.contested then
       {
         inherit criterion contested;
         outcome = "not-evaluated";
-        reason = "the well-founded model is PARTIAL and the contested count exceeds the derived budget, so the criterion was not evaluated on this program — this states an ABSENCE of adjudication and is never an admission";
+        reason = "the well-founded model is PARTIAL and the negated contested count exceeds the derived budget, so the criterion was not evaluated on this program — this states an ABSENCE of adjudication and is never an admission";
         ground = "the budget recorded beside this construction, with its derivation";
         searched = false;
         candidatesTested = 0;

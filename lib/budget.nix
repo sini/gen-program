@@ -31,34 +31,32 @@
 # factor of three, not an exponent, so a budget derived from that family would price the same
 # curve one rung lower and call it safety. The worst-case arm is the honest instrument.
 #
-# ── THE RECORDED LADDER, RE-DERIVED UNDER THE INTERPRETATION PARAMETER ──
-# `reDerivationOwedOn` named four constructions and THIS WORK CHANGED TWO OF THEM — the stability
-# test (now seeded with `Pos(I)`) and gen-scope's least-model door (now takes a starting set) — so
-# a re-derivation was owed by the budget's own stated trigger, not as a follow-up.
+# ── THE RECORDED LADDER, RE-DERIVED FOR NEGATED-CONTESTED GUESSING ──
+# `reDerivationOwedOn` named the candidate enumeration and stability test in `stable-model.nix`,
+# and this work narrowed the candidate enumeration to contested atoms that appear in some rule's
+# `neg` (deriving every other atom from `scope.leastModel` of the reduct, and checking stability
+# on the negated contested set alone). On `unstable`, every contested atom is negated (`g == u`),
+# so the worst-case arm remains exhaustive over `2^u` candidates.
 #
-# `unstable`, one adjudication per reading, wall clock, on the environment terms below:
+# `unstable`, one adjudication per reading, uninstrumented wall clock (five readings per rung)
+# beside serial-eval statistics, on the environment terms below:
 #
-#   u=14   16,384 candidates   0.33 – 0.73 s
-#   u=15   32,768 candidates   1.34 – 1.45 s
-#   u=16   65,536 candidates   1.28 – 1.31 s   (five readings)
-#   u=17  131,072 candidates   2.57 – 5.12 s   ← exceeds the criterion on its worst of five
-#   u=18  262,144 candidates   6.64 – 9.27 s
+#   u=14   16,384 candidates   3,770,878 thunks   172.5 MB   1.12 – 1.17 s
+#   u=15   32,768 candidates   7,948,923 thunks   364.7 MB   1.42 – 2.47 s
+#   u=16   65,536 candidates  16,714,488 thunks   768.8 MB   2.53 – 3.05 s   (five readings)
+#   u=17  131,072 candidates  35,064,693 thunks  1616.6 MB   6.16 – 7.25 s   ← exceeds 5 s on all five
+#   u=18  262,144 candidates  73,403,378 thunks  3391.3 MB  16.94 – 21.98 s  (with stats)
 #
-# ⇒ **THE FIGURE IS RE-DERIVED AND DOES NOT MOVE: 16.** That is a result rather than a
-# non-event — the seeded fixpoint adds a CONSTANT to each candidate's cost, not an exponent, so the
-# curve shifts without changing where it crosses the criterion. A re-derivation that reproduces its
-# predecessor is still a re-derivation; what would have been dishonest is not running it.
+# ⇒ **THE FIGURE IS RE-DERIVED AND DOES NOT MOVE: 16 (now counted in negated contested atoms).**
+# Unnegated contested atoms (positive followers of a negative cycle, or unnegated carried atoms)
+# no longer enter the exponent: at 256 contested atoms with 2 negated, refusal tests 4 candidates
+# (48,623 thunks, 2.69 MB, 0.06 s); at 256 contested with 8 negated, refusal tests 256 candidates
+# (962,561 thunks, 50.18 MB, 0.32 s). Where every contested atom is negated (`unstable`), checking
+# agreement on the negated set saves ~19% thunks over full-attrset equality (`16.7M` vs `20.6M`
+# at u=16) without shifting the 5 s rung.
 #
-# ★ THE CRITERION IS READ AGAINST THE WORST READING, NOT THE BEST. u=17's spread straddles the
-# line and a figure taken from its luckiest run is one nobody else can reproduce.
-#
-# ★★ MEASURING REFUTED AN ASSUMPTION THAT LOOKED SAFE, AND THE ARM STAYS WITH ITS REASON
-# CORRECTED. `anticorrelated` was written up as the CHEAP corner because a program WITH stable
-# models short-circuits. It does — but where the first stable model sits in the enumeration is a
-# property of the program, and for that family it sits exactly ONE THIRD of the way through at
-# every rung (86/256, 1366/4096, 21846/65536). Having stable models buys a FACTOR OF THREE, never
-# an exponent, so a budget derived from it would price the same curve one rung lower and call it
-# safety. The worst-case arm is the honest instrument.
+# ★ THE CRITERION IS READ AGAINST THE WORST READING, NOT THE BEST. u=16 stays under 5 s on all
+# five readings (worst 3.05 s); u=17 exceeds 5 s on all five (best 6.16 s).
 #
 # ── THE CARRIED RECOVERY, WHICH IS WHERE THE PARAMETER ACTUALLY PAYS ──
 # Under the retired boundary each carried atom brought a PARTNER into the Herbrand base, so a pass
@@ -69,21 +67,8 @@
 # ★★ AND WHAT REPLACES THE `2n` IS NOT A CONSTANT. The contested count at pass *N+1* is the carried
 # set CLOSED UNDER REACHABILITY in this pass's program, over **BOTH SIGNS** — carried undefinedness
 # propagates through a POSITIVE body (through the overestimate's seeded fixpoint) exactly as it
-# does through negation. Measured on `ci/bench/coherence-cost.nix`'s three-axis `carriedAt n p q`:
-#
-#   n=4  p=0  q=0   ⇒ contested 4     the partners are gone: n carried costs n
-#   n=4  p=4  q=0   ⇒ contested 8     the positive readers close in
-#   n=4  p=0  q=4   ⇒ contested 8     and so do the negative ones — a family holding this axis
-#                                     fixed could not see half the closure at all
-#   n=4  p=2  q=2   ⇒ contested 8     n + p + q
-#   n=2  p=1  q=1   ⇒ contested 4
-#
-# ⇒ **THE BUDGET IS NO LONGER HALVED IN CARRIED TERMS**: about 16 atoms may cross one boundary
-# where before about 7 could, less whatever this pass's program reads from them.
-# ★★ AND IT IS AN UPPER BOUND, NOT AN IDENTITY. A reader whose body cannot be satisfied does not
-# become contested, so the count is bounded by the sign-blind closure and is generally smaller. A
-# budget derived as though the bound were exact would price a worst case the workload may never
-# reach — safe in direction, and this file calls it a bound.
+# does through negation. Positive readers raise `contested` without raising the negated guess count;
+# only contested atoms that stand under a `neg` in this pass's program count against the budget.
 #
 # ── WHAT THE OTHER TWO FAMILIES MEASURED, because they check the design rather than the figure ──
 #   mixed    — a contested corner of four beside a settled bulk of 10, 100 and 400 atoms costs
@@ -91,13 +76,15 @@
 #              restriction working: the budget prices the contested corner and not the program.
 #   carried  — the three-axis family above.
 {
-  # The greatest CONTESTED count at which the exhaustive candidate walk is run. Contested, not
-  # atoms: Van Gelder, Ross & Schlipf 1991 Corollary 5.7 bounds every stable model to
-  # `trueAtoms ∪ S` for `S ⊆ undefinedAtoms`, so the walk is 2^u in the undefined count and flat
-  # in everything else. A bound on the Herbrand base would price the wrong axis.
+  # The greatest NEGATED CONTESTED count at which the exhaustive candidate walk is run.
+  # Van Gelder, Ross & Schlipf 1991 Corollary 5.7 bounds every stable model to `trueAtoms ∪ S` for
+  # `S ⊆ undefinedAtoms`, and `scope.reduct program guess` reads `guess` only at atoms occurring in
+  # some rule's `neg`; every remaining atom's membership follows from `scope.leastModel` of the
+  # reduct. The walk is therefore `2^g` in the negated contested count `g` and polynomial in
+  # unnegated contested atoms. The field keeps the name `contested` for surface stability.
   contested = 16;
 
-  derivation = "the greatest contested count u at which EVERY reading of the worst-case arm of ci/bench/coherence-cost.nix — the exhaustive `unstable` family, in which no candidate is stable and none short-circuits — completed a single adjudication in under 5 seconds of wall clock, over at least three readings per rung, under the environment terms recorded beside it";
+  derivation = "the greatest negated contested count g at which EVERY reading of the worst-case arm of ci/bench/coherence-cost.nix — the exhaustive `unstable` family (where every contested atom is negated, so g == u, and no candidate is stable) — completed a single adjudication in under 5 seconds of wall clock, over five uninstrumented readings per rung, under the environment terms recorded beside it";
 
   fixtures = [
     "anticorrelated"
@@ -109,20 +96,15 @@
   # Part of the comparison rather than a note beside it: a figure read under a different evaluator
   # or a different call-depth guard is a figure about a different machine.
   environment = {
-    nix = "2.34.8";
+    nix = "2.36.0";
     maxCallDepth = 10000;
     stackLimitKb = 8192;
   };
 
   # The constructions whose editing owes a re-derivation, as data rather than as prose, so the
   # trigger's content is one thing and not two that drift.
-  # ★ RE-STATED, because two of the four moved under this work and a trigger naming a construction
-  # that no longer exists cannot fire. The stability test is now SEEDED with `Pos(I)`, and the
-  # least-model door now takes a STARTING SET on both arms; the seeding of the engine's two
-  # operators is new and is named, because it is what determines the contested count the budget
-  # prices.
   reDerivationOwedOn = [
-    "the candidate enumeration in stable-model.nix"
+    "the negated-contested candidate enumeration in stable-model.nix"
     "the SEEDED stability test in stable-model.nix"
     "gen-scope's reduct"
     "gen-scope's least-model door, and the starting set it takes"

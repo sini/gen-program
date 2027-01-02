@@ -290,6 +290,71 @@ in
       expected = true;
     };
 
+    # ★ RED CONTROL FOR NEGATED-CONTESTED GUESSING: omitting ONE negated contested atom from the
+    # guessed set (`tail open`) MUST disagree with the unrestricted enumerator — proving the
+    # differential detects a missing guess rather than passing vacuous subsets.
+    test-control-omitting-one-negated-contested-atom-is-caught = {
+      expr =
+        let
+          omitOne =
+            member:
+            let
+              p = programOf member.declarations;
+              mi = modelOf member;
+              posSet = prelude.genAttrs (scope.Pos member.interpretation) (_: true);
+              trueSet = prelude.genAttrs mi.trueAtoms (_: true);
+              negated = prelude.genAttrs (prelude.concatMap (r: r.neg) p.rules) (_: true);
+              fullOpen = prelude.filter (a: negated ? ${a}) mi.undefinedAtoms;
+              dropped = if fullOpen == [ ] then [ ] else builtins.tail fullOpen;
+              g = prelude.length dropped;
+              powers = prelude.genList pow2 g;
+              positions = prelude.genList (j: j) g;
+              cand =
+                i:
+                trueSet
+                // prelude.genAttrs (prelude.concatMap (
+                  j: prelude.optional (builtins.bitAnd i (prelude.elemAt powers j) != 0) (prelude.elemAt dropped j)
+                ) positions) (_: true);
+              ok =
+                guess:
+                let
+                  m = (scope.leastModel posSet (scope.reduct p guess)).derived;
+                in
+                builtins.all (a: (m ? ${a}) == (guess ? ${a})) fullOpen;
+            in
+            prelude.any (i: ok (cand i)) (prelude.genList (i: i) (pow2 g));
+          # Cross-component subject where omitting a negated atom loses the unique stable model
+          crossComp = {
+            declarations = [
+              (d {
+                head = "a";
+                neg = [ "b" ];
+              })
+              (d {
+                head = "b";
+                neg = [ "a" ];
+              })
+              (d {
+                head = "x";
+                pos = [ "a" ];
+              })
+              (d {
+                head = "p";
+                neg = [
+                  "p"
+                  "x"
+                ];
+              })
+            ];
+            interpretation = [ ];
+          };
+          allSubjects = map (r: r.member) rows ++ [ crossComp ];
+          caught = prelude.filter (m: omitOne m != existsStable m) allSubjects;
+        in
+        prelude.length caught >= 1;
+      expected = true;
+    };
+
     # ══ O7 — THE DEFLATION CLAIM, MEASURED POINTWISE OVER THE COMMON BASE ══
     test-the-interpreted-model-commits-to-no-more-than-P-prime = {
       expr = prelude.concatMap deflationFailures population;
