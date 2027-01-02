@@ -2467,5 +2467,101 @@ in
         misspelt = true;
       };
     };
+
+    test-public-reading-two-passes-and-lazy-over-throwing-body = {
+      expr =
+        let
+          p1 = genProgram.relationalProgram {
+            domains = {
+              s = [ "s0" ];
+            };
+            facts = {
+              f1 = {
+                signature = [ "s" ];
+                tuples = [ [ "s0" ] ];
+              };
+            };
+            relations = {
+              p = [ "s" ];
+            };
+            rules = [
+              {
+                name = "r1";
+                head = L "p" [ "x" ];
+                pos = [ (L "f1" [ "x" ]) ];
+              }
+            ];
+            interpretation = [
+              {
+                rel = "p";
+                args = [ "s0" ];
+                verdict = "true";
+              }
+            ];
+            complete = false;
+            prior = null;
+          };
+          p2 = genProgram.relationalProgram {
+            domains = {
+              s = [ "s1" ];
+            };
+            facts = {
+              f2 = {
+                signature = [ "s" ];
+                tuples = [ [ "s1" ] ];
+              };
+            };
+            relations = {
+              q = [ "s" ];
+            };
+            rules = [
+              {
+                name = "r2";
+                head = L "q" [ "x" ];
+                pos = [ (L "f2" [ "x" ]) ];
+              }
+            ];
+            interpretation = [
+              {
+                rel = "q";
+                args = [ "s1" ];
+                verdict = "undefined";
+              }
+            ];
+            extraDeclarations = [
+              {
+                head = throw "UNREAD-OPAQUE-BODY";
+                relata = [ ];
+              }
+            ];
+            complete = true;
+            prior = p1;
+          };
+        in
+        {
+          inherit (p2) domains signatures;
+          interpCount = builtins.length p2.interpretation;
+          interpAtoms = map (x: x.atom) p2.interpretation;
+        };
+      expected = {
+        domains = {
+          s = [
+            "s0"
+            "s1"
+          ];
+        };
+        signatures = {
+          f1 = [ "s" ];
+          f2 = [ "s" ];
+          p = [ "s" ];
+          q = [ "s" ];
+        };
+        interpCount = 2;
+        interpAtoms = [
+          (rawAtom "p" [ "s0" ])
+          (rawAtom "q" [ "s1" ])
+        ];
+      };
+    };
   };
 }

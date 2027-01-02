@@ -728,7 +728,8 @@ agg.groups.g # { group = "g"; status = "exact"; count = 1; sum = 2; min = 2; max
   or non-integer group bounds; unknown door arguments; and `.facts` while any group decision is
   `"withheld"`.
 - **Public reading**: `relationalProgram` exposes lazy `{ domains; signatures; interpretation; }`
-  beside `{ program; model; declarations; declaredCandidates; atom; }`.
+  beside `{ program; model; declarations; declaredCandidates; atom; }`, accumulating across
+  `prior` passes without forcing `program`, `model`, or `extraDeclarations`.
 - **Scaling note**: grounding is linear in thunks; one verdict over a relation with two derived
   literals is still quadratic in `gen-scope`'s own rounds, and so is a chain with one such
   unrelated rule beside it.
