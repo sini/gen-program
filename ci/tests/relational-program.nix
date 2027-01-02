@@ -985,5 +985,595 @@ in
         warn_s1 = "F";
       };
     };
+
+    # Finding 1: carried `undefined` and carried `true` in `interpretation` read positively
+    test-carried-undefined-and-true-read-positively = {
+      expr =
+        let
+          r = genProgram.relationalProgram {
+            domains = {
+              g = [
+                "g0"
+                "g1"
+                "g2"
+              ];
+            };
+            facts = { };
+            relations = {
+              over = [ "g" ];
+              reject = [ "g" ];
+            };
+            interpretation = [
+              {
+                rel = "over";
+                args = [ "g0" ];
+                verdict = "undefined";
+              }
+              {
+                rel = "over";
+                args = [ "g1" ];
+                verdict = "true";
+              }
+              {
+                rel = "over";
+                args = [ "g2" ];
+                verdict = "false";
+              }
+            ];
+            rules = [
+              {
+                name = "rej";
+                head = L "reject" [ "x" ];
+                pos = [ (L "over" [ "x" ]) ];
+              }
+            ];
+            complete = true;
+            prior = null;
+          };
+        in
+        {
+          g0 = tv r.model (r.atom "reject" [ "g0" ]);
+          g1 = tv r.model (r.atom "reject" [ "g1" ]);
+          g2 = tv r.model (r.atom "reject" [ "g2" ]);
+        };
+      expected = {
+        g0 = "U";
+        g1 = "T";
+        g2 = "F";
+      };
+    };
+
+    # Finding 1 oracle: 64 carried-atom programs (with `over(x)` carried true/undefined and read
+    # positively by downstream rules) compared against full Cartesian grounding.
+    test-carried-atom-positive-read-parity-64 = {
+      expr =
+        let
+          gIds = [
+            "g0"
+            "g1"
+            "g2"
+          ];
+          gFacts = {
+            edge = {
+              signature = [
+                "g"
+                "g"
+              ];
+              tuples = [
+                [
+                  "g0"
+                  "g1"
+                ]
+                [
+                  "g1"
+                  "g2"
+                ]
+              ];
+            };
+          };
+          gPool = [
+            {
+              name = "c1";
+              head = L "reject" [ "x" ];
+              pos = [ (L "over" [ "x" ]) ];
+            }
+            {
+              name = "c2";
+              head = L "reject" [ "y" ];
+              pos = [
+                (L "edge" [
+                  "x"
+                  "y"
+                ])
+                (L "reject" [ "x" ])
+              ];
+            }
+            {
+              name = "c3";
+              head = L "alt" [ "x" ];
+              pos = [
+                (L "edge" [
+                  "x"
+                  "y"
+                ])
+              ];
+              neg = [ (L "over" [ "y" ]) ];
+            }
+            {
+              name = "c4";
+              head = L "alt" [ "x" ];
+              pos = [ (L "reject" [ "x" ]) ];
+            }
+            {
+              name = "c5";
+              head = L "over" [ "x" ];
+              pos = [ (L "alt" [ "x" ]) ];
+              neg = [ (L "over" [ "x" ]) ];
+            }
+            {
+              name = "c6";
+              head = L "reject" [ "x" ];
+              pos = [ (L "alt" [ "x" ]) ];
+            }
+          ];
+          bits6 = [
+            1
+            2
+            4
+            8
+            16
+            32
+          ];
+          hasBit = n: i: builtins.bitAnd (n / (builtins.elemAt bits6 i)) 1 == 1;
+          gAtoms =
+            map (i: pq.atom "over" [ i ]) gIds
+            ++ map (i: pq.atom "reject" [ i ]) gIds
+            ++ map (i: pq.atom "alt" [ i ]) gIds;
+          interp = [
+            {
+              rel = "over";
+              args = [ "g0" ];
+              verdict = "undefined";
+            }
+            {
+              rel = "over";
+              args = [ "g1" ];
+              verdict = "true";
+            }
+          ];
+          interpAtoms = map (it: {
+            atom = pq.atom it.rel it.args;
+            inherit (it) verdict;
+          }) interp;
+          allSubsets = builtins.genList (n: n) 64;
+          mismatches = builtins.filter (
+            n:
+            let
+              rs = map (i: builtins.elemAt gPool i) (builtins.filter (hasBit n) (builtins.genList (i: i) 6));
+              pruned = genProgram.relationalProgram {
+                domains = {
+                  g = gIds;
+                };
+                facts = gFacts;
+                relations = {
+                  over = [ "g" ];
+                  reject = [ "g" ];
+                  alt = [ "g" ];
+                };
+                rules = rs;
+                interpretation = interp;
+                complete = true;
+                prior = null;
+              };
+              allSubsts =
+                vars:
+                builtins.foldl' (envs: v: builtins.concatMap (env: map (id: env // { ${v} = id; }) gIds) envs) [
+                  { }
+                ] vars;
+              varsOf =
+                r:
+                prelude.unique (
+                  map (a: a.var) (
+                    r.head.args ++ builtins.concatMap (l: l.args) r.pos ++ builtins.concatMap (l: l.args) (r.neg or [ ])
+                  )
+                );
+              factHolds =
+                env: l:
+                if gFacts ? ${l.rel} then
+                  builtins.elem (map (a: env.${a.var}) l.args) gFacts.${l.rel}.tuples
+                else
+                  true;
+              fullDecls =
+                map (t: {
+                  head = pq.atom "edge" t;
+                  relata = prelude.unique t;
+                }) gFacts.edge.tuples
+                ++ builtins.concatMap (
+                  r:
+                  builtins.concatMap (
+                    env:
+                    if !builtins.all (factHolds env) r.pos then
+                      [ ]
+                    else
+                      [
+                        {
+                          head = pq.atom r.head.rel (map (a: env.${a.var}) r.head.args);
+                          pos = map (l: pq.atom l.rel (map (a: env.${a.var}) l.args)) r.pos;
+                          neg = map (l: pq.atom l.rel (map (a: env.${a.var}) l.args)) (r.neg or [ ]);
+                          relata = map (a: env.${a.var}) r.head.args;
+                        }
+                      ]
+                  ) (allSubsts (varsOf r))
+                ) rs;
+              fullMdl = genProgram.model {
+                program = genProgram.program gIds fullDecls;
+                interpretation = interpAtoms;
+                complete = true;
+                prior = null;
+              };
+            in
+            map (tv pruned.model) gAtoms != map (tv fullMdl) gAtoms
+            || pruned.model.adjudication.outcome != fullMdl.adjudication.outcome
+          ) allSubsets;
+          positiveReadCount = builtins.length (builtins.filter (n: hasBit n 0) allSubsets);
+        in
+        {
+          inherit mismatches positiveReadCount;
+        };
+      expected = {
+        mismatches = [ ];
+        positiveReadCount = 32;
+      };
+    };
+
+    # Finding 2: `extraDeclarations` head read positively by downstream rule
+    test-extra-declaration-read-positively = {
+      expr =
+        let
+          r = genProgram.relationalProgram {
+            domains = base.domains;
+            facts = { };
+            relations = {
+              extra = [ "s" ];
+              follower = [ "s" ];
+            };
+            extraDeclarations = [
+              {
+                rel = "extra";
+                args = [ "s0" ];
+              }
+            ];
+            rules = [
+              {
+                name = "f";
+                head = L "follower" [ "x" ];
+                pos = [ (L "extra" [ "x" ]) ];
+              }
+            ];
+            complete = true;
+            prior = null;
+          };
+        in
+        {
+          f_s0 = tv r.model (r.atom "follower" [ "s0" ]);
+          f_s1 = tv r.model (r.atom "follower" [ "s1" ]);
+        };
+      expected = {
+        f_s0 = "T";
+        f_s1 = "F";
+      };
+    };
+
+    # Finding 4: freeze holes closed (interpretation, relata=[], extra relata)
+    test-refuse-freeze-hole-interpretation-rel = {
+      expr = refused (
+        genProgram.relationalProgram {
+          domains = base.domains;
+          facts = { };
+          prior = pq;
+          relations = {
+            later = [ "s" ];
+          };
+          interpretation = [
+            {
+              rel = "q";
+              args = [ "s1" ];
+              verdict = "true";
+            }
+          ];
+          rules = [ ];
+          complete = true;
+        }
+      );
+      expected = true;
+    };
+
+    test-refuse-freeze-hole-interpretation-atom = {
+      expr = refused (
+        genProgram.relationalProgram {
+          domains = base.domains;
+          facts = { };
+          prior = pq;
+          relations = {
+            later = [ "s" ];
+          };
+          interpretation = [
+            {
+              atom = pq.atom "q" [ "s1" ];
+              verdict = "true";
+            }
+          ];
+          rules = [ ];
+          complete = true;
+        }
+      );
+      expected = true;
+    };
+
+    test-refuse-freeze-hole-empty-relata = {
+      expr = refused (
+        genProgram.relationalProgram {
+          domains = base.domains;
+          facts = { };
+          prior = pq;
+          relations = {
+            later = [ "s" ];
+          };
+          extraDeclarations = [ (genProgram.declaration { } [ ] (pq.atom "q" [ "s1" ])) ];
+          rules = [ ];
+          complete = true;
+        }
+      );
+      expected = true;
+    };
+
+    test-refuse-freeze-hole-extra-relata = {
+      expr = refused (
+        genProgram.relationalProgram {
+          domains = base.domains;
+          facts = { };
+          prior = pq;
+          relations = {
+            later = [ "s" ];
+          };
+          extraDeclarations = [
+            (genProgram.declaration { } [
+              "s0"
+              "s1"
+            ] (pq.atom "q" [ "s1" ]))
+          ];
+          rules = [ ];
+          complete = true;
+        }
+      );
+      expected = true;
+    };
+
+    # Finding 5: `e(x, x) :- link(x, y)` gives self-edge `s0>s0`, not `s0>s1`
+    test-labelled-self-edge-relata = {
+      expr =
+        let
+          r = genProgram.relationalProgram {
+            domains = base.domains;
+            facts = {
+              link = {
+                signature = [
+                  "s"
+                  "s"
+                ];
+                tuples = [
+                  [
+                    "s0"
+                    "s1"
+                  ]
+                ];
+              };
+            };
+            relations = {
+              e = [
+                "s"
+                "s"
+              ];
+            };
+            rules = [
+              {
+                name = "self";
+                head =
+                  (L "e" [
+                    "x"
+                    "x"
+                  ])
+                  // {
+                    label = "self";
+                  };
+                pos = [
+                  (L "link" [
+                    "x"
+                    "y"
+                  ])
+                ];
+              }
+            ];
+            complete = true;
+            prior = null;
+          };
+          edges = genProgram.ruleEdges r.model r.declarations;
+        in
+        map (x: "${x.from}>${x.to}") edges.reached;
+      expected = [ "s0>s0" ];
+    };
+
+    # Finding 6: join of two fact relations through a derived relation (no Cartesian product)
+    test-join-two-facts-through-derived-linear = {
+      expr =
+        let
+          ids = builtins.genList (i: "s" + toString i) 256;
+          edges = builtins.genList (i: [
+            (builtins.elemAt ids i)
+            (builtins.elemAt ids (builtins.bitAnd (i + 1) 255))
+          ]) 256;
+          r = genProgram.relationalProgram {
+            domains = {
+              s = ids;
+            };
+            facts = {
+              f1 = {
+                signature = [ "s" ];
+                tuples = map (id: [ id ]) ids;
+              };
+              f2 = {
+                signature = [ "s" ];
+                tuples = map (id: [ id ]) ids;
+              };
+              link = {
+                signature = [
+                  "s"
+                  "s"
+                ];
+                tuples = edges;
+              };
+            };
+            relations = {
+              d = [
+                "s"
+                "s"
+              ];
+              out = [
+                "s"
+                "s"
+              ];
+            };
+            rules = [
+              {
+                name = "d";
+                head = L "d" [
+                  "x"
+                  "y"
+                ];
+                pos = [
+                  (L "link" [
+                    "x"
+                    "y"
+                  ])
+                ];
+              }
+              {
+                name = "join";
+                head = L "out" [
+                  "x"
+                  "y"
+                ];
+                pos = [
+                  (L "f1" [ "x" ])
+                  (L "d" [
+                    "x"
+                    "y"
+                  ])
+                  (L "f2" [ "y" ])
+                ];
+              }
+            ];
+            complete = true;
+            prior = null;
+          };
+        in
+        builtins.length r.declarations;
+      expected = 1280;
+    };
+
+    # Finding 7: unknown rule field (`neg_typo`), wrong input types, and `min`/`max` under uncertainty
+    test-refuse-unknown-rule-field = {
+      expr = refused (
+        genProgram.relationalProgram (
+          base
+          // {
+            relations = {
+              p = [ "s" ];
+            };
+            rules = [
+              {
+                name = "typo";
+                head = L "p" [ "x" ];
+                pos = [ (L "onlyS0" [ "x" ]) ];
+                neg_typo = [ (L "p" [ "x" ]) ];
+              }
+            ];
+          }
+        )
+      );
+      expected = true;
+    };
+
+    test-refuse-non-list-rules-catchably = {
+      expr = refused (
+        genProgram.relationalProgram (
+          base
+          // {
+            relations = {
+              p = [ "s" ];
+            };
+            rules = "not-a-list";
+          }
+        )
+      );
+      expected = true;
+    };
+
+    test-refuse-min-comparison-when-undefined = {
+      expr = refused (
+        let
+          r = genProgram.relationalProgram {
+            domains = {
+              s = [ "s0" ];
+            };
+            facts = {
+              allS = {
+                signature = [ "s" ];
+                tuples = [ [ "s0" ] ];
+              };
+            };
+            relations = {
+              a = [ "s" ];
+              b = [ "s" ];
+            };
+            rules = [
+              {
+                name = "a";
+                head = L "a" [ "x" ];
+                pos = [ (L "allS" [ "x" ]) ];
+                neg = [ (L "b" [ "x" ]) ];
+              }
+              {
+                name = "b";
+                head = L "b" [ "x" ];
+                pos = [ (L "allS" [ "x" ]) ];
+                neg = [ (L "a" [ "x" ]) ];
+              }
+            ];
+            complete = true;
+            prior = null;
+          };
+        in
+        genProgram.aggregate {
+          source = r;
+          groups = [ "g" ];
+          tuples = [
+            {
+              group = "g";
+              member = "s0";
+              rel = "a";
+              args = [ "s0" ];
+              value = 5;
+            }
+          ];
+          comparison = {
+            measure = "min";
+            op = ">";
+            bound = 0;
+          };
+        }
+      );
+      expected = true;
+    };
   };
 }

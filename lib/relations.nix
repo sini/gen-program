@@ -55,6 +55,11 @@ let
 
   atomOf = rel: ids: toJSON ([ (relKey "atom" rel) ] ++ ids);
 
+  # Relation-level prefix check for `atomOf rel ids` (never uses `fromJSON` or `relata` length).
+  atomMatchesRelKey =
+    rk: atomStr:
+    isString atomStr && (prelude.hasPrefix "[${toJSON rk}," atomStr || atomStr == "[${toJSON rk}]");
+
   indexTable =
     tuples:
     if tuples == [ ] then
@@ -94,25 +99,28 @@ let
         rel: spec:
         let
           rk = relKey "relationalProgram" rel;
-          sig =
-            if isAttrs spec && spec ? signature then
-              spec.signature
+          _specOk =
+            if !isAttrs spec then
+              throw "gen-program.relationalProgram: fact relation ${toJSON rel} must be an attrset `{ signature; tuples; }`"
             else
-              throw "gen-program.relationalProgram: fact relation ${toJSON rel} must declare `signature`";
-          tuples =
-            if isAttrs spec && spec ? tuples then
-              spec.tuples
+              prelude.checkOptions "gen-program.relationalProgram fact" [ "signature" "tuples" ] (
+                prelude.checkRequired "gen-program.relationalProgram fact" [ "signature" "tuples" ] spec
+              );
+          inherit (builtins.seq _specOk spec) signature tuples;
+          _sigList =
+            if !isList signature then
+              throw "gen-program.relationalProgram: fact relation ${toJSON rel} `signature` must be a list"
             else
-              throw "gen-program.relationalProgram: fact relation ${toJSON rel} must declare `tuples`";
-          arity = length sig;
+              true;
+          arity = builtins.seq _sigList (length signature);
           _sigOk = all (
             d:
-            if domains ? ${d} then
+            if isString d && (domains ? ${d}) then
               true
             else
-              throw "gen-program.relationalProgram: fact relation ${toJSON rel} references unknown domain '${d}'"
-          ) sig;
-          domainSets = map (d: prelude.genAttrs domains.${d} (_: true)) sig;
+              throw "gen-program.relationalProgram: fact relation ${toJSON rel} references unknown domain ${toJSON d}"
+          ) signature;
+          domainSets = map (d: prelude.genAttrs domains.${d} (_: true)) signature;
           _tuplesOk =
             if !isList tuples then
               throw "gen-program.relationalProgram: fact relation ${toJSON rel} `tuples` must be a list"
@@ -128,7 +136,7 @@ let
                       id = elemAt t i;
                     in
                     if !isString id || !((elemAt domainSets i) ? ${id}) then
-                      throw "gen-program.relationalProgram: fact relation ${toJSON rel} tuple element ${toJSON id} is not in domain '${elemAt sig i}'"
+                      throw "gen-program.relationalProgram: fact relation ${toJSON rel} tuple element ${toJSON id} is not in domain '${elemAt signature i}'"
                     else
                       true
                   ) (genList (i: i) arity)
@@ -137,17 +145,34 @@ let
         builtins.seq (_sigOk && _tuplesOk) {
           key = rk;
           value = {
-            inherit rel sig tuples;
+            inherit rel tuples;
+            sig = signature;
           };
         };
       entries =
         if isList facts then
           map (
             f:
-            if !(isAttrs f && f ? relation) then
-              throw "gen-program.relationalProgram: each entry in `facts` list must have `relation`, `signature`, `tuples`"
-            else
-              fromEntry f.relation f
+            let
+              _fOk =
+                if !isAttrs f then
+                  throw "gen-program.relationalProgram: each entry in `facts` list must be an attrset"
+                else
+                  prelude.checkOptions "gen-program.relationalProgram fact"
+                    [
+                      "relation"
+                      "signature"
+                      "tuples"
+                    ]
+                    (
+                      prelude.checkRequired "gen-program.relationalProgram fact" [
+                        "relation"
+                        "signature"
+                        "tuples"
+                      ] f
+                    );
+            in
+            builtins.seq _fOk (fromEntry f.relation (removeAttrs f [ "relation" ]))
           ) facts
         else if isAttrs facts then
           map (name: fromEntry name facts.${name}) (attrNames facts)
@@ -178,10 +203,10 @@ let
               else
                 all (
                   d:
-                  if domains ? ${d} then
+                  if isString d && (domains ? ${d}) then
                     true
                   else
-                    throw "gen-program.relationalProgram: relation '${name}' references unknown domain '${d}'"
+                    throw "gen-program.relationalProgram: relation '${name}' references unknown domain ${toJSON d}"
                 ) sig;
           in
           builtins.seq _sigOk {
@@ -201,14 +226,60 @@ let
       priorRelMap,
       domainSets,
     }:
-    rule:
+    rawRule:
     let
-      _rShape =
-        if !isAttrs rule || !(rule ? name) || !(rule ? head) || !(rule ? pos) then
-          throw "gen-program.relationalProgram: each rule must have `name`, `head`, `pos`"
+      _rCheck =
+        if !isAttrs rawRule then
+          throw "gen-program.relationalProgram: each rule must be an attrset"
         else
-          true;
-      headRk = relKey "relationalProgram" rule.head.rel;
+          prelude.checkOptions "gen-program.relationalProgram rule"
+            [
+              "name"
+              "head"
+              "pos"
+              "neg"
+            ]
+            (
+              prelude.checkRequired "gen-program.relationalProgram rule" [
+                "name"
+                "head"
+                "pos"
+              ] rawRule
+            );
+      rule = builtins.seq _rCheck rawRule;
+      _nameOk =
+        if isString rule.name && rule.name != "" then
+          true
+        else
+          throw "gen-program.relationalProgram: rule `name` must be a non-empty string";
+      _headShape =
+        if !isAttrs rule.head then
+          throw "gen-program.relationalProgram: rule '${rule.name}' `head` must be an attrset"
+        else
+          prelude.checkOptions "gen-program.relationalProgram head"
+            [
+              "rel"
+              "args"
+              "label"
+              "promote"
+            ]
+            (
+              prelude.checkRequired "gen-program.relationalProgram head" [
+                "rel"
+                "args"
+              ] rule.head
+            );
+      _posList =
+        if isList rule.pos then
+          true
+        else
+          throw "gen-program.relationalProgram: rule '${rule.name}' `pos` must be a list";
+      _negList =
+        if !(rule ? neg) || isList rule.neg then
+          true
+        else
+          throw "gen-program.relationalProgram: rule '${rule.name}' `neg` must be a list";
+      headRk = builtins.seq _nameOk (builtins.seq _headShape (relKey "relationalProgram" rule.head.rel));
       _headAllowed =
         if isFrozenFact headRk then
           if priorRelMap ? ${headRk} then
@@ -220,11 +291,27 @@ let
       checkLit =
         posLabel: lit:
         let
-          rk =
-            if isAttrs lit && lit ? rel && lit ? args then
-              relKey "relationalProgram" lit.rel
+          allowedFields =
+            if posLabel == "head" then
+              [
+                "rel"
+                "args"
+                "label"
+                "promote"
+              ]
             else
-              throw "gen-program.relationalProgram: rule '${rule.name}' ${posLabel} literal must have `rel` and `args`";
+              [
+                "rel"
+                "args"
+              ];
+          _litShape =
+            if !isAttrs lit then
+              throw "gen-program.relationalProgram: rule '${rule.name}' ${posLabel} literal must be an attrset"
+            else
+              prelude.checkOptions "gen-program.relationalProgram literal" allowedFields (
+                prelude.checkRequired "gen-program.relationalProgram literal" [ "rel" "args" ] lit
+              );
+          rk = builtins.seq _litShape (relKey "relationalProgram" lit.rel);
         in
         if !(allSigs ? ${rk}) then
           throw "gen-program.relationalProgram: rule '${rule.name}' ${posLabel} references unknown relation ${toJSON lit.rel}"
@@ -242,13 +329,20 @@ let
                 d = elemAt sig i;
               in
               if isVar a then
-                [
+                let
+                  _vOk =
+                    if isString a.var && a.var != "" && attrNames a == [ "var" ] then
+                      true
+                    else
+                      throw "gen-program.relationalProgram: rule '${rule.name}' ${posLabel} variable arg must be `{ var = <non-empty string>; }`";
+                in
+                builtins.seq _vOk [
                   {
                     var = a.var;
                     domain = d;
                   }
                 ]
-              else if !(isAttrs a && isString (a.id or null)) then
+              else if !(isAttrs a && isString (a.id or null) && attrNames a == [ "id" ]) then
                 throw "gen-program.relationalProgram: rule '${rule.name}' ${posLabel} constant arg must be `{ id = <string>; }`"
               else if !(domainSets.${d} ? ${a.id}) then
                 throw "gen-program.relationalProgram: rule '${rule.name}' ${posLabel} constant '${a.id}' does not belong to domain '${d}'"
@@ -256,7 +350,9 @@ let
                 [ ]
             ) (genList (i: i) (length sig));
 
-      posBindings = builtins.seq (_rShape && _headAllowed) (concatMap (checkLit "pos") rule.pos);
+      posBindings = builtins.seq (_headAllowed && _posList && _negList) (
+        concatMap (checkLit "pos") rule.pos
+      );
       headBindings = checkLit "head" rule.head;
       negBindings = concatMap (checkLit "neg") (rule.neg or [ ]);
       allBindings = posBindings ++ headBindings ++ negBindings;
@@ -348,80 +444,123 @@ let
       if env' == null then [ ] else [ env' ]
     ) candidates;
 
+  # Connected-first greedy join over a list of `{ rel; args; }` literals given `tableFor` and `indexFor`.
+  joinLits =
+    {
+      tableFor,
+      indexFor,
+    }:
+    lits: initEnv:
+    let
+      boundCount = env: lit: length (filter (a: !(isVar a) || (env ? ${a.var})) lit.args);
+      go =
+        remaining: envs:
+        if remaining == [ ] || envs == [ ] then
+          envs
+        else
+          let
+            sampleEnv = head envs;
+            scored = genList (
+              i:
+              let
+                l = elemAt remaining i;
+              in
+              {
+                idx = i;
+                lit = l;
+                bound = boundCount sampleEnv l;
+                size = length (tableFor l);
+              }
+            ) (length remaining);
+            best = foldl' (
+              a: b:
+              if (b.bound > 0 && a.bound == 0) then
+                b
+              else if (a.bound > 0 && b.bound == 0) then
+                a
+              else if b.bound > a.bound then
+                b
+              else if b.bound < a.bound then
+                a
+              else if b.size < a.size then
+                b
+              else
+                a
+            ) (head scored) (tail scored);
+            rest = map (s: s.lit) (filter (s: s.idx != best.idx) scored);
+            tbl = tableFor best.lit;
+            idx = indexFor best.lit;
+            nextEnvs = concatMap (expandFromTable tbl idx best.lit) envs;
+          in
+          go rest nextEnvs;
+    in
+    go lits [ initEnv ];
+
   computeClosure =
     {
       relMap,
-      baseFactsByRule,
+      frozenTableMap,
+      factIndex,
+      seedAtoms,
+      typedRules,
     }:
     let
-      maxDerivedPos = foldl' (
-        m: x:
+      splitRules = map (
+        r:
         let
-          n = length x.rule.derivedLits;
+          factLits = filter (l: frozenTableMap ? ${relKey "relationalProgram" l.rel}) r.pos;
+          derivedLits = filter (l: !(frozenTableMap ? ${relKey "relationalProgram" l.rel})) r.pos;
+        in
+        r // { inherit factLits derivedLits; }
+      ) typedRules;
+
+      maxDerivedPos = foldl' (
+        m: r:
+        let
+          n = length r.derivedLits;
         in
         if n > m then n else m
-      ) 0 baseFactsByRule;
+      ) 0 splitRules;
+
+      factJoin = joinLits {
+        tableFor = l: frozenTableMap.${relKey "relationalProgram" l.rel};
+        indexFor = l: factIndex.${relKey "relationalProgram" l.rel};
+      };
+
+      mkNode = rel: rk: tuple: {
+        key = toJSON [
+          rk
+          tuple
+        ];
+        inherit rel rk tuple;
+      };
+
+      externalSeeds = map (s: mkNode s.rel s.rk s.tuple) seedAtoms;
 
       unaryClosure =
         let
-          seedRules = filter (x: x.rule.derivedLits == [ ]) baseFactsByRule;
-          stepRules = map (
-            x:
-            let
-              dlit = head x.rule.derivedLits;
-              arity = length dlit.args;
-              sampleEnv = if x.baseEnvs == [ ] then { } else head x.baseEnvs;
-              joinCols = filter (
-                i:
-                let
-                  a = elemAt dlit.args i;
-                in
-                isVar a && (sampleEnv ? ${a.var})
-              ) (genList (i: i) arity);
-              joinCol = if joinCols == [ ] then null else head joinCols;
-              joinVar = if joinCol == null then null else (elemAt dlit.args joinCol).var;
-              indexedBaseEnvs = if joinVar == null then null else groupBy (benv: benv.${joinVar}) x.baseEnvs;
-            in
-            x
-            // {
-              inherit
-                dlit
-                joinCol
-                indexedBaseEnvs
-                ;
-            }
-          ) (filter (x: length x.rule.derivedLits == 1) baseFactsByRule);
-          byPredRk = groupBy (x: relKey "relationalProgram" x.dlit.rel) stepRules;
-          mkNode = rel: rk: tuple: {
-            key = toJSON [
-              rk
-              tuple
-            ];
-            inherit rel rk tuple;
-          };
-          seedItems = concatMap (
-            x:
-            map (env: mkNode x.rule.head.rel x.rule.headRk (map (resolveArg env) x.rule.head.args)) x.baseEnvs
+          seedRules = filter (r: r.derivedLits == [ ]) splitRules;
+          stepRules = filter (r: length r.derivedLits == 1) splitRules;
+          byPredRk = groupBy (r: relKey "relationalProgram" (head r.derivedLits).rel) stepRules;
+          ruleSeeds = concatMap (
+            r:
+            map (env: mkNode r.head.rel r.headRk (map (resolveArg env) r.head.args)) (factJoin r.factLits { })
           ) seedRules;
         in
         builtins.genericClosure {
-          startSet = seedItems;
+          startSet = externalSeeds ++ ruleSeeds;
           operator =
             item:
             concatMap (
-              x:
+              r:
               let
-                r = x.rule;
-                candEnvs =
-                  if x.joinCol == null then x.baseEnvs else x.indexedBaseEnvs.${elemAt item.tuple x.joinCol} or [ ];
+                dlit = head r.derivedLits;
+                env0 = unifyTuple dlit { } item.tuple;
               in
-              concatMap (
-                benv:
-                let
-                  env' = unifyTuple x.dlit benv item.tuple;
-                in
-                if env' == null then [ ] else [ (mkNode r.head.rel r.headRk (map (resolveArg env') r.head.args)) ]
-              ) candEnvs
+              if env0 == null then
+                [ ]
+              else
+                map (env: mkNode r.head.rel r.headRk (map (resolveArg env) r.head.args)) (factJoin r.factLits env0)
             ) (byPredRk.${item.rk} or [ ]);
         };
 
@@ -433,28 +572,49 @@ let
               value = [ ];
             }) (attrNames relMap)
           );
-          derivedGroundRules = filter (x: x.rule.derivedLits != [ ]) baseFactsByRule;
+          derivedRules = filter (r: r.derivedLits != [ ]) splitRules;
+          seedRules = filter (r: r.derivedLits == [ ]) splitRules;
+          seedItems =
+            map (s: {
+              inherit (s) rk tuple;
+            }) seedAtoms
+            ++ concatMap (
+              r:
+              map (env: {
+                rk = r.headRk;
+                tuple = map (resolveArg env) r.head.args;
+              }) (factJoin r.factLits { })
+            ) seedRules;
+          seedByRk = groupBy (it: it.rk) seedItems;
+          seedDerived = builtins.mapAttrs (
+            rk: _: prelude.unique (map (it: it.tuple) (seedByRk.${rk} or [ ]))
+          ) emptyDerived;
+
           stepState =
             derived:
             let
               derivedIdx = builtins.mapAttrs (_: indexTable) derived;
+              allJoin = joinLits {
+                tableFor =
+                  l:
+                  let
+                    rk = relKey "relationalProgram" l.rel;
+                  in
+                  if frozenTableMap ? ${rk} then frozenTableMap.${rk} else derived.${rk};
+                indexFor =
+                  l:
+                  let
+                    rk = relKey "relationalProgram" l.rel;
+                  in
+                  if factIndex ? ${rk} then factIndex.${rk} else derivedIdx.${rk};
+              };
               newItems = concatMap (
-                x:
-                let
-                  r = x.rule;
-                  envs = foldl' (
-                    acc: dlit:
-                    let
-                      rk = relKey "relationalProgram" dlit.rel;
-                    in
-                    concatMap (expandFromTable derived.${rk} derivedIdx.${rk} dlit) acc
-                  ) x.baseEnvs r.derivedLits;
-                in
+                r:
                 map (env: {
                   rk = r.headRk;
                   tuple = map (resolveArg env) r.head.args;
-                }) envs
-              ) derivedGroundRules;
+                }) (allJoin r.pos { })
+              ) derivedRules;
               newByRk = groupBy (it: it.rk) newItems;
               nextDerived = builtins.mapAttrs (
                 rk: oldTuples:
@@ -469,19 +629,7 @@ let
               derived = nextDerived;
               done = !changed;
             };
-          seedDerived =
-            let
-              seedRules = filter (x: x.rule.derivedLits == [ ]) baseFactsByRule;
-              seedItems = concatMap (
-                x:
-                map (env: {
-                  rk = x.rule.headRk;
-                  tuple = map (resolveArg env) x.rule.head.args;
-                }) x.baseEnvs
-              ) seedRules;
-              byRk = groupBy (it: it.rk) seedItems;
-            in
-            builtins.mapAttrs (rk: _: prelude.unique (map (it: it.tuple) (byRk.${rk} or [ ]))) emptyDerived;
+
           rounds = builtins.genericClosure {
             startSet = [
               {
@@ -548,14 +696,24 @@ let
             prior
             ;
           facts = args.facts or [ ];
-          interpretation = args.interpretation or [ ];
-          extraDeclarations = args.extraDeclarations or [ ];
+          rawInterpretation = args.interpretation or [ ];
+          rawExtraDecls = args.extraDeclarations or [ ];
 
           _checkComplete =
             if !isBool complete then
               throw "gen-program.relationalProgram: `complete` must be a boolean"
             else
               true;
+          _checkLists =
+            if !isList rules then
+              throw "gen-program.relationalProgram: `rules` must be a list"
+            else if !isList rawInterpretation then
+              throw "gen-program.relationalProgram: `interpretation` must be a list"
+            else if !isList rawExtraDecls then
+              throw "gen-program.relationalProgram: `extraDeclarations` must be a list"
+            else
+              true;
+
           _domainsOk = checkDomains domains;
           factMap = builtins.seq _domainsOk (normalizeFacts domains facts);
           relMap = builtins.seq _domainsOk (normalizeRelations domains relations);
@@ -607,16 +765,18 @@ let
             ) priorDomainSets
             // builtins.mapAttrs (_: xs: prelude.genAttrs xs (_: true)) domains;
 
-          typedRules = builtins.seq (_checkComplete && _checkNoCollisions && _checkNoPriorRedef) (
-            map (checkRule {
-              inherit
-                allSigs
-                isFrozenFact
-                priorRelMap
-                domainSets
-                ;
-            }) rules
-          );
+          typedRules =
+            builtins.seq (_checkComplete && _checkLists && _checkNoCollisions && _checkNoPriorRedef)
+              (
+                map (checkRule {
+                  inherit
+                    allSigs
+                    isFrozenFact
+                    priorRelMap
+                    domainSets
+                    ;
+                }) rules
+              );
 
           ruleSignatureKey =
             r:
@@ -647,25 +807,142 @@ let
               true;
 
           protectedRels = priorRelMap // factMap;
-          _checkExtraDecls = all (
-            rawD:
-            let
-              d = rulesLib.declarationRecord rawD;
-              hits = filter (
-                rk:
+          protectedKeys = attrNames protectedRels;
+
+          # Normalize and check `interpretation` entries:
+          #   { rel; args; verdict; } or { atom; verdict; }
+          # Refuse any entry targeting a `prior`-frozen or current fact relation (by relation key).
+          parsedInterp = map (
+            it:
+            if !isAttrs it || !(it ? verdict) then
+              throw "gen-program.relationalProgram: each `interpretation` entry must be an attrset with `verdict` and `atom` or `{ rel; args; }`"
+            else if it ? rel || it ? args then
+              if (it ? atom) || !(it ? rel && it ? args && isList it.args) then
+                throw "gen-program.relationalProgram: `interpretation` entry must specify either `atom` or `{ rel; args; }`"
+              else
                 let
-                  sig = protectedRels.${rk}.sig;
+                  rk = relKey "relationalProgram" it.rel;
+                  _notProt =
+                    if protectedRels ? ${rk} then
+                      throw "gen-program.relationalProgram: `interpretation` cannot override frozen or fact relation ${toJSON it.rel}"
+                    else if !(relMap ? ${rk}) then
+                      throw "gen-program.relationalProgram: `interpretation` references unknown relation ${toJSON it.rel}"
+                    else
+                      true;
+                  sig = relMap.${rk}.sig;
+                  _argsOk =
+                    if length it.args != length sig then
+                      throw "gen-program.relationalProgram: `interpretation` entry for ${toJSON it.rel} has wrong arity"
+                    else
+                      all (
+                        i:
+                        let
+                          id = elemAt it.args i;
+                          d = elemAt sig i;
+                        in
+                        if isString id && (domainSets.${d} ? ${id}) then
+                          true
+                        else
+                          throw "gen-program.relationalProgram: `interpretation` arg ${toJSON id} is not in domain '${d}'"
+                      ) (genList (i: i) (length sig));
                 in
-                length sig == length d.relata && atomOf protectedRels.${rk}.rel d.relata == d.head
-              ) (attrNames protectedRels);
-            in
-            if hits != [ ] then
-              throw "gen-program.relationalProgram: extraDeclaration head '${d.head}' targets frozen or fact relation ${
-                toJSON protectedRels.${head hits}.rel
-              }"
+                builtins.seq (_notProt && _argsOk) {
+                  entry = {
+                    atom = atomOf it.rel it.args;
+                    inherit (it) verdict;
+                  };
+                  seed =
+                    if it.verdict == "true" || it.verdict == "undefined" then
+                      [
+                        {
+                          rel = it.rel;
+                          inherit rk;
+                          tuple = it.args;
+                        }
+                      ]
+                    else
+                      [ ];
+                }
+            else if !(it ? atom && isString it.atom) then
+              throw "gen-program.relationalProgram: `interpretation` entry must carry string `atom` or `{ rel; args; }`"
             else
-              true
-          ) extraDeclarations;
+              let
+                hits = filter (rk: atomMatchesRelKey rk it.atom) protectedKeys;
+              in
+              if hits != [ ] then
+                throw "gen-program.relationalProgram: `interpretation` atom '${it.atom}' targets frozen or fact relation ${
+                  toJSON protectedRels.${head hits}.rel
+                }"
+              else
+                {
+                  entry = {
+                    inherit (it) atom verdict;
+                  };
+                  seed = [ ];
+                }
+          ) rawInterpretation;
+
+          interpretation = map (x: x.entry) parsedInterp;
+
+          # Normalize and check `extraDeclarations` against `protectedRels` BY RELATION KEY, never relata!
+          parsedExtraDecls = map (
+            rawD:
+            if !isAttrs rawD then
+              throw "gen-program.relationalProgram: each `extraDeclarations` entry must be an attrset"
+            else if rawD ? rel || rawD ? args then
+              if (rawD ? head) || !(rawD ? rel && rawD ? args && isList rawD.args) then
+                throw "gen-program.relationalProgram: `extraDeclarations` entry must specify either `head` or `{ rel; args; }`, not both"
+              else
+                let
+                  rk = relKey "relationalProgram" rawD.rel;
+                  _notProt =
+                    if protectedRels ? ${rk} then
+                      throw "gen-program.relationalProgram: extraDeclaration targets frozen or fact relation ${toJSON rawD.rel}"
+                    else if !(relMap ? ${rk}) then
+                      throw "gen-program.relationalProgram: extraDeclaration references unknown relation ${toJSON rawD.rel}"
+                    else
+                      true;
+                  d = builtins.seq _notProt (
+                    rulesLib.declarationRecord (
+                      removeAttrs rawD [
+                        "rel"
+                        "args"
+                      ]
+                      // {
+                        head = atomOf rawD.rel rawD.args;
+                        relata = rawD.args;
+                      }
+                    )
+                  );
+                in
+                {
+                  decl = d;
+                  seed = [
+                    {
+                      rel = rawD.rel;
+                      inherit rk;
+                      tuple = rawD.args;
+                    }
+                  ];
+                }
+            else
+              let
+                d = rulesLib.declarationRecord rawD;
+                hits = filter (rk: atomMatchesRelKey rk d.head) protectedKeys;
+              in
+              if hits != [ ] then
+                throw "gen-program.relationalProgram: extraDeclaration head '${d.head}' targets frozen or fact relation ${
+                  toJSON protectedRels.${head hits}.rel
+                }"
+              else
+                {
+                  decl = d;
+                  seed = [ ];
+                }
+          ) rawExtraDecls;
+
+          extraDeclarations = map (x: x.decl) parsedExtraDecls;
+          seedAtoms = concatMap (x: x.seed) parsedInterp ++ concatMap (x: x.seed) parsedExtraDecls;
 
           declaredCandidates = concatMap (
             r:
@@ -678,47 +955,35 @@ let
           ) typedRules;
 
           factIndex = builtins.mapAttrs (_: indexTable) frozenTableMap;
-          expandFactLits =
-            lits: env:
-            foldl' (
-              envs: lit:
-              let
-                rk = relKey "relationalProgram" lit.rel;
-              in
-              concatMap (expandFromTable frozenTableMap.${rk} factIndex.${rk} lit) envs
-            ) [ env ] lits;
-
-          baseFactsByRule = map (
-            r:
-            let
-              factLits = filter (l: isFrozenFact (relKey "relationalProgram" l.rel)) r.pos;
-              derivedLits = filter (l: !(isFrozenFact (relKey "relationalProgram" l.rel))) r.pos;
-            in
-            {
-              rule = r // {
-                inherit factLits derivedLits;
-              };
-              baseEnvs = expandFactLits factLits { };
-            }
-          ) typedRules;
 
           derivedTuples = computeClosure {
-            inherit relMap baseFactsByRule;
+            inherit
+              relMap
+              frozenTableMap
+              factIndex
+              seedAtoms
+              typedRules
+              ;
           };
           derivedIndex = builtins.mapAttrs (_: indexTable) derivedTuples;
 
+          allJoin = joinLits {
+            tableFor =
+              l:
+              let
+                rk = relKey "relationalProgram" l.rel;
+              in
+              if frozenTableMap ? ${rk} then frozenTableMap.${rk} else derivedTuples.${rk};
+            indexFor =
+              l:
+              let
+                rk = relKey "relationalProgram" l.rel;
+              in
+              if factIndex ? ${rk} then factIndex.${rk} else derivedIndex.${rk};
+          };
+
           derivedDecls = concatMap (
-            x:
-            let
-              r = x.rule;
-              envs = foldl' (
-                acc: dlit:
-                let
-                  rk = relKey "relationalProgram" dlit.rel;
-                in
-                concatMap (expandFromTable derivedTuples.${rk} derivedIndex.${rk} dlit) acc
-              ) x.baseEnvs r.derivedLits;
-            in
+            r:
             map (
               env:
               let
@@ -728,16 +993,12 @@ let
                 head = atomOf r.head.rel headIds;
                 pos = map (l: atomOf l.rel (map (resolveArg env) l.args)) r.pos;
                 neg = map (l: atomOf l.rel (map (resolveArg env) l.args)) (r.neg or [ ]);
-                relata = prelude.unique (
-                  headIds
-                  ++ concatMap (l: map (resolveArg env) l.args) r.pos
-                  ++ concatMap (l: map (resolveArg env) l.args) (r.neg or [ ])
-                );
+                relata = headIds;
                 label = r.head.label or null;
                 promote = r.head.promote or null;
               }
-            ) envs
-          ) baseFactsByRule;
+            ) (allJoin r.pos { })
+          ) typedRules;
 
           factDecls = concatMap (
             rk:
@@ -758,7 +1019,7 @@ let
             ) allDecls
           );
 
-          prog = builtins.seq (_checkNoDupRules && _checkExtraDecls) (rulesLib.program frozenIds allDecls);
+          prog = builtins.seq _checkNoDupRules (rulesLib.program frozenIds allDecls);
           mdl = modelling.model {
             program = prog;
             inherit interpretation complete;
@@ -782,38 +1043,61 @@ let
   dedupTuples =
     tuples:
     let
+      _isList = if isList tuples then true else throw "gen-program.aggregate: `tuples` must be a list";
       keyed = map (
         t:
-        if !(isAttrs t && isString (t.group or null) && isString (t.member or null)) then
-          throw "gen-program.aggregate: each tuple must carry string `group` and `member`"
-        else if !(isInt (t.value or null)) then
-          throw "gen-program.aggregate: tuple (${toJSON t.group}, ${toJSON t.member}) has non-integer value of type '${
-            builtins.typeOf (t.value or null)
-          }'"
-        else
-          let
-            hasAtom = t ? atom;
-            hasRelArgs = t ? rel || t ? args;
-            atom =
-              if hasAtom && hasRelArgs then
-                throw "gen-program.aggregate: tuple (${toJSON t.group}, ${toJSON t.member}) must specify either `atom` or `{ rel; args; }`, not both"
-              else if hasAtom && isString t.atom then
-                t.atom
-              else if t ? rel && t ? args && isList t.args then
-                atomOf t.rel t.args
-              else
-                throw "gen-program.aggregate: tuple (${toJSON t.group}, ${toJSON t.member}) must carry `atom` (string) or `{ rel; args; }`";
-          in
-          {
-            key = toJSON [
-              t.group
-              t.member
-            ];
-            tuple = t // {
-              inherit atom;
-            };
-          }
-      ) tuples;
+        let
+          _tOk =
+            if !isAttrs t then
+              throw "gen-program.aggregate: each tuple must be an attrset"
+            else
+              prelude.checkOptions "gen-program.aggregate tuple"
+                [
+                  "group"
+                  "member"
+                  "value"
+                  "atom"
+                  "rel"
+                  "args"
+                ]
+                (
+                  prelude.checkRequired "gen-program.aggregate tuple" [
+                    "group"
+                    "member"
+                    "value"
+                  ] t
+                );
+        in
+        builtins.seq _tOk (
+          if !(isString t.group && isString t.member) then
+            throw "gen-program.aggregate: each tuple must carry string `group` and `member`"
+          else if !(isInt t.value) then
+            throw "gen-program.aggregate: tuple (${toJSON t.group}, ${toJSON t.member}) has non-integer value of type '${builtins.typeOf t.value}'"
+          else
+            let
+              hasAtom = t ? atom;
+              hasRelArgs = t ? rel || t ? args;
+              atom =
+                if hasAtom && hasRelArgs then
+                  throw "gen-program.aggregate: tuple (${toJSON t.group}, ${toJSON t.member}) must specify either `atom` or `{ rel; args; }`, not both"
+                else if hasAtom && isString t.atom then
+                  t.atom
+                else if t ? rel && t ? args && isList t.args then
+                  atomOf t.rel t.args
+                else
+                  throw "gen-program.aggregate: tuple (${toJSON t.group}, ${toJSON t.member}) must carry `atom` (string) or `{ rel; args; }`";
+            in
+            {
+              key = toJSON [
+                t.group
+                t.member
+              ];
+              tuple = t // {
+                inherit atom;
+              };
+            }
+        )
+      ) (builtins.seq _isList tuples);
       grouped = groupBy (x: x.key) keyed;
     in
     map (
@@ -830,15 +1114,21 @@ let
     comparison: groupName: aggRecord:
     let
       _shape =
+        if !isAttrs comparison then
+          throw "gen-program.aggregate: `comparison` must be an attrset"
+        else
+          prelude.checkOptions "gen-program.aggregate comparison" [ "measure" "op" "bound" ] (
+            prelude.checkRequired "gen-program.aggregate comparison" [ "measure" "op" "bound" ] comparison
+          );
+      _fields =
         if
-          !isAttrs comparison
-          || !(elem (comparison.measure or null) [
+          !(elem comparison.measure [
             "count"
             "sum"
             "min"
             "max"
           ])
-          || !(elem (comparison.op or null) [
+          || !(elem comparison.op [
             "<"
             "<="
             ">"
@@ -846,9 +1136,8 @@ let
             "=="
             "!="
           ])
-          || !(comparison ? bound)
         then
-          throw "gen-program.aggregate: `comparison` must be { measure = \"count\"|\"sum\"|\"min\"|\"max\"; op = \"<\"|\"<=\"|\">\"|\">=\"|\"==\"|\"!=\"; bound; }"
+          throw "gen-program.aggregate: `comparison` must have `measure` in [count, sum, min, max] and `op` in [<, <=, >, >=, ==, !=]"
         else
           true;
       boundVal =
@@ -929,25 +1218,27 @@ let
         else
           "undefined";
     in
-    builtins.seq (_shape && builtins.seq boundVal true) (
-      if aggRecord.status == "withheld" then
-        "withheld"
-      else if aggRecord.status == "exact" then
-        let
-          exactVal = aggRecord.${comparison.measure};
-        in
-        if exactVal == null then
-          "false"
-        else if cmp comparison.op exactVal boundVal then
-          "true"
+    builtins.seq _shape (
+      builtins.seq (_fields && builtins.seq boundVal true) (
+        if aggRecord.status == "withheld" then
+          "withheld"
+        else if aggRecord.status == "exact" then
+          let
+            exactVal = aggRecord.${comparison.measure};
+          in
+          if exactVal == null then
+            "false"
+          else if cmp comparison.op exactVal boundVal then
+            "true"
+          else
+            "false"
+        else if comparison.measure == "count" then
+          fromInterval aggRecord.countBounds.min aggRecord.countBounds.max
+        else if comparison.measure == "sum" then
+          fromInterval aggRecord.sumBounds.min aggRecord.sumBounds.max
         else
-          "false"
-      else if comparison.measure == "count" then
-        fromInterval aggRecord.countBounds.min aggRecord.countBounds.max
-      else if comparison.measure == "sum" then
-        fromInterval aggRecord.sumBounds.min aggRecord.sumBounds.max
-      else
-        "undefined"
+          throw "gen-program.aggregate: cannot compare '${comparison.measure}' on group '${groupName}' while status is '${aggRecord.status}' (only 'count' and 'sum' carry bounds under uncertainty)"
+      )
     );
 
   foldGroup =
@@ -1088,7 +1379,16 @@ let
             else
               true;
           groupSet = builtins.seq _checkGroups (prelude.genAttrs groups (_: true));
-          programAtomSet = prelude.genAttrs program.atoms (_: true);
+          _checkProgModel =
+            if !(isAttrs program && isList (program.atoms or null)) then
+              throw "gen-program.aggregate: `program` must carry `atoms` list"
+            else if
+              !(isAttrs model && isList (model.withheldAtoms or null) && isBool (model.complete or null))
+            then
+              throw "gen-program.aggregate: `model` must be a gen-program model record"
+            else
+              true;
+          programAtomSet = builtins.seq _checkProgModel (prelude.genAttrs program.atoms (_: true));
           meta = if source != null && source ? _relationalMeta then source._relationalMeta else null;
           isDeclaredRelTuple =
             rel: ids:
