@@ -601,12 +601,14 @@ names = {
     unknown = view: view ? payload.lost;          # the firing by which your door says "it threw"
     effects = { policy, at, state }: {            # what it may still do; left out, or null, is anything
       binds = [ "colour" ];                       # or { except = [ "user" ]; }
-      suppresses = [ ];
+      suppresses = [ ];                           # or { except = [ "beta" ]; }
       concludes = null;                           # the atoms it may conclude
     };
   };
 };
 ```
+
+`ruleEdges`, `unresolvedRelata`, and `rule` accept `declarations` directly while a body is pending.
 
 Hand in `bodies` at every call, each body until you apply it. Then solve, and ask whom an answer waits for:
 
@@ -638,7 +640,7 @@ know it. Say also which names no body gives, those that identify the place, with
 reads one waits for everybody.
 
 **What is believed.** `effects` of a body that was not applied is believed. If it says too little, an answer can be
-wrong, and nobody can see it. When the body is applied it is held to what was said, and refused by name. A caller's
+wrong, and nobody can see it. When the body is applied it is held to its `"held"` effects, and refused by name; `"waiting"` effects govern only what it may still do while waiting, not facts already concluded before waiting. A body whose three effects (`binds`, `suppresses`, `concludes`) are all `[ ]` is inert and does not hold its `pending.fact` head open. Wild `binds` (`null` or `{ except = ...; }`) beside a closed `concludes` is refused by name when a condition reads an atom that nothing states (list the names in `binds` or set `concludes = null`), and a closed `concludes` opens only the listed atoms that some rule reads. When an applied body has already concluded a `fact` head by giving a name, any other body at that place whose `binds` allows that name counts that head among what it may conclude. A caller's
 own rules are seen where a condition reads an atom; where in your structure a pending body bears is yours to say, by
 `has` of its `fact`.
 

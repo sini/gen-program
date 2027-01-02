@@ -236,7 +236,15 @@ let
             let
               given = prelude.checkRequired "gen-program.declaration" [ "head" "relata" ] args;
             in
-            if given ? __unnamedAbsence then removeAttrs given [ "__unnamedAbsence" ] else given
+            if given ? __pending then
+              removeAttrs given [
+                "__pending"
+                "undefined"
+              ]
+            else if given ? __unnamedAbsence then
+              removeAttrs given [ "__unnamedAbsence" ]
+            else
+              given
           );
       inherit (a) head relata;
       pos = a.pos or [ ];
@@ -375,6 +383,15 @@ let
       );
       openWild = builtins.filter (a: !(ruleHeads ? ${a}) && !(said ? ${a})) (builtins.attrNames readAll);
       anything = builtins.partition (m: m.concludes == null) marks;
+      wildOpen = builtins.filter (m: m.wildBinds && m.hasSupplied) anything.wrong;
+      _checkWildOpen =
+        if wildOpen != [ ] && openWild != [ ] then
+          let
+            m = builtins.head wildOpen;
+          in
+          throw "gen-program: `pending.effects` (${m.state}) of '${m.policy}' at '${m.at}' has wild `binds` beside a closed `concludes` while a condition reads ${quoteAll openWild}, which nothing states; list the names in `binds` or set `concludes = null`"
+        else
+          true;
       says = "gen-program:says";
       onlyIf =
         atom:
@@ -384,24 +401,26 @@ let
         };
     in
     builtins.seq _checkCollision (
-      scope.mkProgram (
-        rules
-        ++ (
-          if anything.right == [ ] then
-            [ ]
-          else
-            map (m: onlyIf m.head says) anything.right ++ map (onlyIf says) openWhenNull
+      builtins.seq _checkWildOpen (
+        scope.mkProgram (
+          rules
+          ++ (
+            if anything.right == [ ] then
+              [ ]
+            else
+              map (m: onlyIf m.head says) anything.right ++ map (onlyIf says) openWhenNull
+          )
+          ++ builtins.concatMap (
+            m: map (onlyIf m.head) (builtins.filter (a: readAll ? ${a}) m.concludes)
+          ) anything.wrong
         )
-        ++ builtins.concatMap (
-          m: map (onlyIf m.head) (m.concludes ++ (if m.wildBinds && m.hasSupplied then openWild else [ ]))
-        ) anything.wrong
+        // {
+          pending = {
+            inherit marks;
+            undefined = map (d: d.head) unheard;
+          };
+        }
       )
-      // {
-        pending = {
-          inherit marks;
-          undefined = map (d: d.head) unheard;
-        };
-      }
     );
 
   program =
@@ -409,21 +428,7 @@ let
     let
       # What `instanceDeclarations` marked: an absence that no atom names, or who has not been heard.
       marked = builtins.filter (d: d ? __unnamedAbsence || d ? __pending) declarations;
-      clean =
-        if marked == [ ] then
-          declarations
-        else
-          map (
-            d:
-            if d ? __pending then
-              removeAttrs d [
-                "__pending"
-                "undefined"
-              ]
-            else
-              d
-          ) declarations;
-      unresolved = unresolvedRelata frozen clean;
+      unresolved = unresolvedRelata frozen declarations;
     in
     if unresolved != [ ] then
       throw "gen-program: ${quoteAll unresolved} is not in the frozen set handed to this pass, so it does not resolve. A pass may name only relata that a strictly earlier pass has settled: hand it that pass's result as `frozen`, or move the rule into a later pass."
