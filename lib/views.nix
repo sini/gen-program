@@ -756,17 +756,27 @@ let
     heardIn =
       was.heardIn or { }
       // mapAttrs (_: _: was.round) (builtins.intersectAttrs (was.held or { }) (byKey (x: x.key) added));
-    # The heads under which somebody gave, each with the first call that had it: the earliest link comes last.
+    # The heads under which somebody gave, each with the first call that had it: the earliest link comes last. A
+    # firing that stands for an answer that cannot be known gave nothing.
     underSince =
       foldl'
         (
           acc: link:
           acc
           // listToAttrs (
-            map (r: {
-              name = bridge.headOf r.view;
-              value = link.key;
-            }) (filter (r: r.view.ctor == "member" && elem (r.view.kind or null) supplies) link.fired)
+            map
+              (r: {
+                name = bridge.headOf r.view;
+                value = link.key;
+              })
+              (
+                filter (
+                  r:
+                  r.view.ctor == "member"
+                  && elem (r.view.kind or null) supplies
+                  && !(unheard.unknown != null && unheard.unknown ? ${r.id})
+                ) link.fired
+              )
           )
         )
         { }

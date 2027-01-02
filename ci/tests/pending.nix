@@ -1211,6 +1211,54 @@ in
           somebodyBefore = answer (named (_: "bag") dark true);
           noNamesSomebodyBefore = answer (named (_: "bag") { } true);
         };
+    # `first` threw, and his door marks that by a member under the same head. So nobody gave under it before `late`.
+    test-one-who-threw-gave-under-no-head =
+      let
+        call =
+          held: prior:
+          genProgram.instanceDeclarations (
+            v.names
+            // {
+              inherit (v) suppliedFact;
+              inherit prior;
+              fact = _: {
+                head = "bag";
+                relata = [ ];
+              };
+              pending = p.pending (effects {
+                first.binds = [
+                  "font"
+                  "lost"
+                ];
+                late.binds = [ "colour" ];
+              }) held;
+            }
+          );
+        end = held: r: if r.settled then r else end held (call held r [ ]);
+        held = [
+          {
+            policy = "late";
+            at = "p";
+            when = t.always;
+          }
+        ];
+        before = end held (
+          call held null [ (p.app { } "first" ({ desk, ... }: [ (give { lost = true; }) ])) ]
+        );
+        after = end [ ] (
+          call [ ] before [ (p.app { } "late" ({ desk, ... }: [ (give { colour = "dark"; }) ])) ]
+        );
+        answers = r: (builtins.tryEval (builtins.length r.declarations > 0)).success;
+      in
+      cell
+        {
+          before = true;
+          after = false;
+        }
+        {
+          before = answers before;
+          after = answers after;
+        };
     # Nobody states `gate`. It may be the fact of a name that `w` gives, and `w` names none: open, and not refused.
     test-an-atom-that-nobody-states-rests-on-who-names-no-names = cell [ "U" "no" ] (
       map
