@@ -1605,36 +1605,46 @@ in
       expectedError.msg = exactly "gen-program.instanceDeclarations: `pending.effects` `binds` must be null, a list of strings, or `{ except = <list>; }`, got int";
     };
 
-    test-wild-binds-beside-closed-concludes-with-open-read-refuses = {
+    # `late` listed the name and not the head; nobody gave under it before. So what rested on its absence is not taken
+    # back without a word.
+    test-a-giver-under-a-head-that-he-did-not-name-is-refused-when-he-is-applied = {
       expr =
         let
-          r =
-            pendingFix.call
-              (_: {
-                binds = {
-                  except = [ "desk" ];
-                };
-                suppresses = [ ];
-                concludes = [ ];
-              })
-              [
-                {
-                  policy = "late";
-                  at = "p";
-                  when = pendingFix.t.always;
-                }
-              ]
-              null
-              [ ];
+          names = views.names // {
+            inherit (views) suppliedFact;
+            fact = x: {
+              head = if x.ctor == "member" then "gives:${builtins.toJSON x.payload}@${x.at}" else "says@${x.at}";
+              relata = [ ];
+            };
+          };
+          call =
+            bodies: prior:
+            genProgram.instanceDeclarations (
+              names
+              // {
+                inherit prior;
+                pending = pendingFix.pending (_: {
+                  binds = [ "colour" ];
+                  suppresses = [ ];
+                  concludes = [ ];
+                }) bodies;
+              }
+            );
+          end = bodies: r: if r.settled then r else end bodies (call bodies r [ ]);
+          held = [
+            {
+              policy = "late";
+              at = "p";
+              when = pendingFix.t.always;
+            }
+          ];
         in
-        pendingFix.model [
-          {
-            head = "noGate";
-            when = pendingFix.t.not (pendingFix.t.has "gate");
-            relata = [ ];
-          }
-        ] r;
-      expectedError.msg = exactly "gen-program: `pending.effects` (held) of 'late' at 'p' has wild `binds` beside a closed `concludes` while a condition reads 'gate', which nothing states; list the names in `binds`, set `concludes = null`, or name the atom in the `concludes` of the body that states it";
+        (end [ ] (
+          call [ ] (end held (call held null [ ])) [
+            (pendingFix.app { } "late" ({ desk, ... }: [ (views.give { colour = "dark"; }) ]))
+          ]
+        )).declarations;
+      expectedError.msg = exactly "gen-program.instanceDeclarations: 'late' at 'p' gives under the head 'gives:{\"colour\":\"dark\"}@p', which nobody gave under before, and `pending.effects` (held) does not name it in `concludes`";
     };
   };
 }

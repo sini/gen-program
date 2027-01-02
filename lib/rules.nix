@@ -381,26 +381,11 @@ let
           builtins.concatMap (r: r.pos ++ r.neg) rules
         )
       );
-      named = prelude.genAttrs (builtins.concatMap (
-        m: if m.concludes == null then [ ] else m.concludes
-      ) marks) (_: null);
-      # What a condition reads and nobody states, neither a rule nor one who is pending: it may be a supplied fact.
-      openWild = builtins.filter (a: !(ruleHeads ? ${a}) && !(said ? ${a}) && !(named ? ${a})) (
-        builtins.attrNames readAll
-      );
       anything = builtins.partition (m: m.concludes == null) marks;
       wildOpen = builtins.filter (m: m.wildBinds && m.hasSupplied) anything.wrong;
-      _checkWildOpen =
-        if wildOpen != [ ] && openWild != [ ] then
-          let
-            m = builtins.head wildOpen;
-          in
-          throw "gen-program: `pending.effects` (${m.state}) of '${m.policy}' at '${m.at}' has wild `binds` beside a closed `concludes` while a condition reads ${quoteAll openWild}, which nothing states; list the names in `binds`, set `concludes = null`, or name the atom in the `concludes` of the body that states it"
-        else
-          true;
       says = "gen-program:says";
-      # Who names neither what it gives nor the fact of it may give a name whose fact a condition reads, also where
-      # a rule or somebody pending states that atom. So each rests on those givers, by one atom for all of them.
+      # Who names neither what it gives nor the fact of it may give a name whose fact a condition reads, and no text
+      # shows which atom is such a fact. So every atom that is read rests on those givers, by one atom for all of them.
       givesAny = "gen-program:gives";
       onlyIf =
         atom:
@@ -410,7 +395,7 @@ let
         };
     in
     builtins.seq _checkCollision (
-      builtins.seq _checkWildOpen (
+      (
         scope.mkProgram (
           rules
           ++ (

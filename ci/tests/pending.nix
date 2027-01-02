@@ -1102,6 +1102,38 @@ in
           turns = (ask place).answers;
           everybodyHeard = flag (p.whole place) (said "calm");
         };
+    # Nobody states `gate`. It may be the fact of a name that `w` gives, and `w` names none: open, and not refused.
+    test-an-atom-that-nobody-states-rests-on-who-names-no-names = cell [ "U" "no" ] (
+      map
+        (
+          on:
+          flag (p.model
+            [
+              {
+                head = "noGate";
+                relata = [ ];
+                when = t.not (t.has "gate");
+              }
+              {
+                head = "gateless";
+                relata = [ ];
+                when = t.not (t.has "noGate");
+              }
+            ]
+            (
+              p.call (effects { w.binds.except = [ "desk" ]; }) (map (policy: {
+                inherit policy;
+                at = "p";
+                when = t.always;
+              }) on) null [ ]
+            )
+          ) "gateless"
+        )
+        [
+          [ "w" ]
+          [ ]
+        ]
+    );
     # Twice the bodies, twice the further declarations: no rule for each pair.
     test-who-suppresses-all-but-some-writes-no-rule-for-each-pair =
       let
