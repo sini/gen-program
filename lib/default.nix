@@ -99,6 +99,10 @@ let
     inherit (identity) hashIdentity;
     inherit (stableModel) checkOperand;
   };
+  pendingWork = import ./pending.nix {
+    inherit prelude;
+    tm = T.term;
+  };
   bridging = import ./instance-declarations.nix {
     inherit prelude T;
     inherit (algebra) identityOf isExact;
@@ -107,6 +111,7 @@ let
     viewsOf = import ./views.nix {
       inherit prelude scope;
       inherit (bodyAlgebra) groundInstancesCore readsOf;
+      inherit pendingWork;
       tm = T.term;
       values = import ./one-value.nix {
         inherit (algebra)
@@ -192,6 +197,17 @@ in
     ;
 
   inherit (bridging) instanceDeclarations;
+
+  # ── WHOM AN ANSWER STILL WAITS FOR ──
+  # `demand model asked` → `{ apply; because; }`, over a model whose program holds bodies that were listed and
+  # not heard (`pending` of `instanceDeclarations`).
+  demand =
+    model: asked:
+    builtins.seq (modelling.checkModelRecord "gen-program.demand" model) (
+      builtins.seq (stableModel.checkKind "gen-program.demand" "asked" "stringList" asked) (
+        pendingWork.demand model asked
+      )
+    );
 
   # ── THE COHERENCE CRITERION ──
   inherit (stableModel)

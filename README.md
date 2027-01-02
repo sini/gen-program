@@ -586,6 +586,65 @@ Three limits, each with its way out:
   chain looks the same from inside. The refusal says that the calls did not settle and which bodies still fire,
   not that the program has no answer. Call more often, or break the circle.
 
+#### Bodies that were not applied yet: `pending`
+
+A body is opaque: what it says is known only once it was applied. Some bodies must not be applied before it is clear
+that they stand, and some throw. Until then they are neither silent nor heard. Say who they are, and nothing is
+answered too early:
+
+```nix
+names = {
+  # fact, abnormal and supplies, as above
+  pending = {
+    fact = { policy, at }: { head = "may:${policy}@${at}"; relata = [ ]; };
+    bodies = [ { policy = "beta"; at = "desk"; when = has "listed:beta"; } ];   # listed, not applied
+    unknown = view: view ? payload.lost;          # the firing by which your door says "it threw"
+    effects = { policy, at, state }: {            # what it may still do; left out, or null, is anything
+      binds = [ "colour" ];                       # or { except = [ "user" ]; }
+      suppresses = [ ];
+      concludes = null;                           # the atoms it may conclude
+    };
+  };
+};
+```
+
+Hand in `bodies` at every call, each body until you apply it. Then solve, and ask whom an answer waits for:
+
+```nix
+model = genProgram.model { program = genProgram.program [ ] r.declarations; interpretation = [ ]; complete = true; prior = null; };
+whom = genProgram.demand model [ "says:dark@desk" ];
+# whom.apply    the held bodies to apply next, [ { policy; at; } ]; [ ]: nobody held can add anything
+# whom.because  the undefined atoms that the answer hangs on
+```
+
+Apply those and ask again. Each turn is a new first pass, so `prior = null`. It ends, for each turn names bodies that
+were not applied. gen-scope's `ascend` drives the turns, as it does the calls.
+
+**What is answered while somebody is pending.**
+
+- **A yes is final.** Whatever an unheard body could change was open when the yes was given: his own fact, a name
+  that he may give and everything that rests on its absence, whom he may suppress, and each atom that a condition
+  reads, with or without `not`, also in rules of your own.
+- **A no is not.** `resolve` says `P` and refuses by name, and so do `verdict`, `falseAtoms` and `withheldAtoms`.
+  `model.pending` lists who may still speak, `{ policy; at; state; head; … }` each: `held`, `unknown` (his answer
+  cannot be known), or `waiting` (applied, and a name that he read may still come). If you know that an atom is out of
+  reach for all of them, the no is yours to give.
+- **One who throws refuses only what he could have moved.** Your door catches the throw and marks the firing; the
+  library catches nothing.
+
+**Who is applied.** A body whose condition is false, or that is surely suppressed, never is. By default anybody may
+suppress anybody, and then nobody surely stands and a body that aborts is not protected: say `suppresses` where you
+know it. Say also which names no body gives, those that identify the place, with `binds.except`. Else everybody who
+reads one waits for everybody.
+
+**What is believed.** `effects` of a body that was not applied is believed. If it says too little, an answer can be
+wrong, and nobody can see it. When the body is applied it is held to what was said, and refused by name. A caller's
+own rules are seen where a condition reads an atom; where in your structure a pending body bears is yours to say, by
+`has` of its `fact`.
+
+**Equal values.** Of several values that `==` holds equal a reader is told the first that was *heard*. So a body that
+looks past `==`, at the context of a string for example, can be told another one if you ask in another order.
+
 A framework maps its own vocabulary onto the five constructors. As an example a framework might
 declare: resolving a member is `member`, routing a contribution is `deliver`, including is `edge`,
 excluding is `suppress`, and instantiating is `realize`.

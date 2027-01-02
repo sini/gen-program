@@ -33,6 +33,7 @@ the `follows` rule is therefore declared once in this repository, in `default.ni
   "codomainBreaches",
   "ctorNames",
   "declaration",
+  "demand",
   "deriveCodomain",
   "emit",
   "flagNames",
@@ -278,9 +279,17 @@ never recovered by firing.
   (`{ thimble = "x"; sources = { … }; }`) is read as a coordinate named `sources`, never as the
   option, which is ignored, by design. Options go in the first argument:
   `groundInstances { sources = { … }; } context body`.
-- **`instanceDeclarations`** — `instanceDeclarations { fact; abnormal; suppliedFact ?; supplies ?; prior ?; } applications` →
+- **`demand`** — `demand model asked` → `{ apply; because; }`, from `lib/pending.nix`. Over a model whose program
+  holds bodies that were listed and not heard: `apply`, the held bodies to apply next before the atoms `asked`
+  can be answered, `because`, the undefined atoms that the answer hangs on. It reads the model and drives nothing.
+- **`instanceDeclarations`** — `instanceDeclarations { fact; abnormal; suppliedFact ?; supplies ?; prior ?; pending ?; } applications` →
   `{ declarations; firings; }`, or the interpreter's tagged refusal returned unchanged. A door with
   the required pair `fact` and `abnormal` and the optional `suppliedFact`, configuration first.
+  The record is closed: one wrong letter in `pending` would turn every "not known yet" into a final no.
+  `pending = { fact; bodies; unknown ?; effects ?; }`, closed too, says who was listed and not applied, and which
+  firing stands for an answer that cannot be known. Each is a giver that may stand: its fact is undefined, every
+  absence rests on it, and so does every atom that a condition of the program reads (`whilePending` in
+  `lib/rules.nix`). `resolve` answers `P` for what nothing derives until `model.pending` is empty.
   With `supplies`, a list of member kinds, a fired member of such a kind gives its payload's names to the
   bodies at the same `at`; each body is fired once for each view of the names it reads, and the result has
   `settled` and `supplied` as well. Call again with it as `prior` (`null` at first) until `settled`;
@@ -520,5 +529,5 @@ Current output (verbatim):
   optional data comparison `{ measure; op; bound; }`, and `.facts <domain>` table export.
 
 ```json
-["adjudicate","adjudicationOutcomes","admit","aggregate","body","codomainBreaches","ctorNames","declaration","deriveCodomain","emit","flagNames","flags","forEach","groundInstances","instanceDeclarations","mkModel","model","program","relationalProgram","rule","ruleEdges","stableModelBudget","stableModelCriterion","unresolvedRelata"]
+["adjudicate","adjudicationOutcomes","admit","aggregate","body","codomainBreaches","ctorNames","declaration","demand","deriveCodomain","emit","flagNames","flags","forEach","groundInstances","instanceDeclarations","mkModel","model","program","relationalProgram","rule","ruleEdges","stableModelBudget","stableModelCriterion","unresolvedRelata"]
 ```

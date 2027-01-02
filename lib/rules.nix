@@ -236,7 +236,15 @@ let
             let
               given = prelude.checkRequired "gen-program.declaration" [ "head" "relata" ] args;
             in
-            if given ? __unnamedAbsence then removeAttrs given [ "__unnamedAbsence" ] else given
+            if given ? __unnamedAbsence then
+              removeAttrs given [ "__unnamedAbsence" ]
+            else if given ? __pending then
+              removeAttrs given [
+                "__pending"
+                "undefined"
+              ]
+            else
+              given
           );
       inherit (a) head relata;
       pos = a.pos or [ ];
@@ -335,16 +343,72 @@ let
   # rest on the absence of a coordinate no atom names, each beside what it rests on. The rule cannot
   # say so itself, and `model` needs it to refuse such a rule at a further pass.
   # POSITIONAL: `program frozen declarations`, as `unresolvedRelata`.
+  # WHILE SOMEBODY HAS NOT BEEN HEARD (`pending.nix`), his fact is undefined, and so is every atom that a condition
+  # of this program reads and that he may conclude, under a `not` or positive: what rests on it far off changes as
+  # well. Only here are all rules seen, the caller's own among them. What the bridge's rules say of an atom
+  # already (whom one may suppress, which names one may give) is `governed` and not said twice.
+  whilePending =
+    unheard: rules:
+    let
+      marks = builtins.concatMap (d: d.__pending.marks) unheard;
+      said = prelude.genAttrs (
+        builtins.concatMap (d: d.__pending.governed) unheard ++ map (m: m.head) marks
+      ) (_: null);
+      read = builtins.groupBy (a: a) (
+        builtins.filter (a: !(said ? ${a}) && !(prelude.hasPrefix "gen-program:" a)) (
+          builtins.concatMap (r: r.pos ++ r.neg) rules
+        )
+      );
+      anything = builtins.partition (m: m.concludes == null) marks;
+      says = "gen-program:says";
+      onlyIf =
+        atom:
+        scope.mkRule {
+          pos = [ atom ];
+          neg = [ ];
+        };
+    in
+    scope.mkProgram (
+      rules
+      ++ (
+        if anything.right == [ ] then
+          [ ]
+        else
+          map (m: onlyIf m.head says) anything.right ++ map (onlyIf says) (builtins.attrNames read)
+      )
+      ++ builtins.concatMap (
+        m: map (onlyIf m.head) (builtins.filter (a: read ? ${a}) m.concludes)
+      ) anything.wrong
+    )
+    // {
+      pending = {
+        inherit marks;
+        undefined = map (d: d.head) unheard;
+      };
+    };
+
   program =
     frozen: declarations:
     let
       unresolved = unresolvedRelata frozen declarations;
-      unnamed = builtins.filter (d: d ? __unnamedAbsence) declarations;
+      # What `instanceDeclarations` marked: an absence that no atom names, or who has not been heard.
+      marked = builtins.filter (d: d ? __unnamedAbsence || d ? __pending) declarations;
     in
     if unresolved != [ ] then
       throw "gen-program: ${quoteAll unresolved} is not in the frozen set handed to this pass, so it does not resolve. A pass may name only relata that a strictly earlier pass has settled: hand it that pass's result as `frozen`, or move the rule into a later pass."
-    else
+    else if marked == [ ] then
       scope.mkProgram (map rule declarations)
+    else
+      let
+        unnamed = builtins.filter (d: d ? __unnamedAbsence) marked;
+        unheard = builtins.filter (d: d ? __pending) marked;
+      in
+      (
+        if unheard == [ ] then
+          scope.mkProgram (map rule declarations)
+        else
+          whilePending unheard (map rule (builtins.filter (d: !(d ? __pending)) declarations))
+      )
       // (
         if unnamed == [ ] then
           { }
