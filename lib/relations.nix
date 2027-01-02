@@ -365,8 +365,33 @@ let
       unaryClosure =
         let
           seedRules = filter (x: x.rule.derivedLits == [ ]) baseFactsByRule;
-          stepRules = filter (x: length x.rule.derivedLits == 1) baseFactsByRule;
-          byPredRk = groupBy (x: relKey "relationalProgram" (head x.rule.derivedLits).rel) stepRules;
+          stepRules = map (
+            x:
+            let
+              dlit = head x.rule.derivedLits;
+              arity = length dlit.args;
+              sampleEnv = if x.baseEnvs == [ ] then { } else head x.baseEnvs;
+              joinCols = filter (
+                i:
+                let
+                  a = elemAt dlit.args i;
+                in
+                isVar a && (sampleEnv ? ${a.var})
+              ) (genList (i: i) arity);
+              joinCol = if joinCols == [ ] then null else head joinCols;
+              joinVar = if joinCol == null then null else (elemAt dlit.args joinCol).var;
+              indexedBaseEnvs = if joinVar == null then null else groupBy (benv: benv.${joinVar}) x.baseEnvs;
+            in
+            x
+            // {
+              inherit
+                dlit
+                joinCol
+                indexedBaseEnvs
+                ;
+            }
+          ) (filter (x: length x.rule.derivedLits == 1) baseFactsByRule);
+          byPredRk = groupBy (x: relKey "relationalProgram" x.dlit.rel) stepRules;
           mkNode = rel: rk: tuple: {
             key = toJSON [
               rk
@@ -387,15 +412,16 @@ let
               x:
               let
                 r = x.rule;
-                dlit = head r.derivedLits;
+                candEnvs =
+                  if x.joinCol == null then x.baseEnvs else x.indexedBaseEnvs.${elemAt item.tuple x.joinCol} or [ ];
               in
               concatMap (
                 benv:
                 let
-                  env' = unifyTuple dlit benv item.tuple;
+                  env' = unifyTuple x.dlit benv item.tuple;
                 in
                 if env' == null then [ ] else [ (mkNode r.head.rel r.headRk (map (resolveArg env') r.head.args)) ]
-              ) x.baseEnvs
+              ) candEnvs
             ) (byPredRk.${item.rk} or [ ]);
         };
 
