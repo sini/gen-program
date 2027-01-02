@@ -381,7 +381,13 @@ let
           builtins.concatMap (r: r.pos ++ r.neg) rules
         )
       );
-      openWild = builtins.filter (a: !(ruleHeads ? ${a}) && !(said ? ${a})) (builtins.attrNames readAll);
+      named = prelude.genAttrs (builtins.concatMap (
+        m: if m.concludes == null then [ ] else m.concludes
+      ) marks) (_: null);
+      # What a condition reads and nobody states, neither a rule nor one who is pending: it may be a supplied fact.
+      openWild = builtins.filter (a: !(ruleHeads ? ${a}) && !(said ? ${a}) && !(named ? ${a})) (
+        builtins.attrNames readAll
+      );
       anything = builtins.partition (m: m.concludes == null) marks;
       wildOpen = builtins.filter (m: m.wildBinds && m.hasSupplied) anything.wrong;
       _checkWildOpen =
@@ -389,7 +395,7 @@ let
           let
             m = builtins.head wildOpen;
           in
-          throw "gen-program: `pending.effects` (${m.state}) of '${m.policy}' at '${m.at}' has wild `binds` beside a closed `concludes` while a condition reads ${quoteAll openWild}, which nothing states; list the names in `binds` or set `concludes = null`"
+          throw "gen-program: `pending.effects` (${m.state}) of '${m.policy}' at '${m.at}' has wild `binds` beside a closed `concludes` while a condition reads ${quoteAll openWild}, which nothing states; list the names in `binds`, set `concludes = null`, or name the atom in the `concludes` of the body that states it"
         else
           true;
       says = "gen-program:says";
@@ -428,8 +434,7 @@ let
     let
       # What `instanceDeclarations` marked: an absence that no atom names, or who has not been heard.
       marked = builtins.filter (d: d ? __unnamedAbsence || d ? __pending) declarations;
-      clean = if marked == [ ] then declarations else declarations;
-      unresolved = unresolvedRelata frozen clean;
+      unresolved = unresolvedRelata frozen declarations;
     in
     if unresolved != [ ] then
       throw "gen-program: ${quoteAll unresolved} is not in the frozen set handed to this pass, so it does not resolve. A pass may name only relata that a strictly earlier pass has settled: hand it that pass's result as `frozen`, or move the rule into a later pass."

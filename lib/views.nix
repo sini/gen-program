@@ -753,9 +753,6 @@ let
       ;
     inherit (bridge) headOf;
     readAt = at: whole (waiting.${at} or null);
-    supplyHeads = concatMap (here: concatMap (concatMap (e: heldBy e.givers)) (attrValues here)) (
-      attrValues listed
-    );
   } bridge.namers names;
   # Every name that is given; and every name that is read, where somebody who was not heard may give it.
   readable =

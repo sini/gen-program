@@ -640,9 +640,18 @@ know it. Say also which names no body gives, those that identify the place, with
 reads one waits for everybody.
 
 **What is believed.** `effects` of a body that was not applied is believed. If it says too little, an answer can be
-wrong, and nobody can see it. When the body is applied it is held to its `"held"` effects, and refused by name; `"waiting"` effects govern only what it may still do while waiting, not facts already concluded before waiting. A body whose three effects (`binds`, `suppresses`, `concludes`) are all `[ ]` is inert and does not hold its `pending.fact` head open. Wild `binds` (`null` or `{ except = ...; }`) beside a closed `concludes` is refused by name when a condition reads an atom that nothing states (list the names in `binds` or set `concludes = null`), and a closed `concludes` opens only the listed atoms that some rule reads. When an applied body has already concluded a `fact` head by giving a name, any other body at that place whose `binds` allows that name counts that head among what it may conclude. A caller's
-own rules are seen where a condition reads an atom; where in your structure a pending body bears is yours to say, by
-`has` of its `fact`.
+wrong, and nobody can see it. When the body is applied it is held to what it said for `held`, and refused by name.
+What it says for `waiting` is what it may still do, and nobody holds it to that. A body whose three effects are all
+`[ ]` may do nothing, so its `fact` does not stand and `demand` never names it.
+
+- A giver's head counts among what it concludes. Where somebody at the place already gave under that head, `binds`
+  is enough. Where nobody did yet, and a condition of your own reads the head, name it in `concludes`.
+- `binds` that lists no names (`null` or `except`) beside a closed `concludes` is refused by name when a condition
+  reads an atom that no rule and no pending body's `concludes` states, for it may be the `suppliedFact` of a name
+  that is still to come. List the names, set `concludes = null`, or name the atom for the body that states it.
+
+A caller's own rules are seen where a condition reads an atom; where in your structure a pending body bears is yours
+to say, by `has` of its `fact`.
 
 **Equal values.** Of several values that `==` holds equal a reader is told the first that was *heard*. So a body that
 looks past `==`, at the context of a string for example, can be told another one if you ask in another order.
