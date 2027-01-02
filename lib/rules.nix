@@ -302,6 +302,8 @@ let
             label
             promote
             ;
+          ${if args ? __pending then "__pending" else null} = args.__pending;
+          ${if args ? __pending then "undefined" else null} = true;
         }
     );
 
@@ -351,11 +353,33 @@ let
     unheard: rules:
     let
       marks = builtins.concatMap (d: d.__pending.marks) unheard;
+      markHeads = prelude.genAttrs (map (m: m.head) marks) (_: null);
+      ruleHeads = prelude.genAttrs (map (r: r.head) rules) (_: null);
+      isPendingRule =
+        r:
+        builtins.elem "gen-program:open" r.pos
+        || builtins.any (a: prelude.hasPrefix "gen-program:[\"coming\"" a) r.pos;
+      collidingRule = prelude.findFirst (r: markHeads ? ${r.head} && !(isPendingRule r)) null rules;
+      _checkCollision =
+        if collidingRule != null then
+          throw "gen-program: `pending.fact` head '${collidingRule.head}' is already the head of another rule; one atom is one fact"
+        else
+          true;
       said = prelude.genAttrs (
         builtins.concatMap (d: d.__pending.governed) unheard ++ map (m: m.head) marks
       ) (_: null);
       read = builtins.groupBy (a: a) (
         builtins.filter (a: !(said ? ${a}) && !(prelude.hasPrefix "gen-program:" a)) (
+          builtins.concatMap (r: r.pos ++ r.neg) rules
+        )
+      );
+      openWhenNull = prelude.unique (
+        builtins.filter (a: !(said ? ${a}) && !(prelude.hasPrefix "gen-program:" a)) (
+          builtins.attrNames ruleHeads ++ builtins.attrNames read
+        )
+      );
+      readAll = builtins.groupBy (a: a) (
+        builtins.filter (a: !(prelude.hasPrefix "gen-program:" a)) (
           builtins.concatMap (r: r.pos ++ r.neg) rules
         )
       );
@@ -368,24 +392,35 @@ let
           neg = [ ];
         };
     in
-    scope.mkProgram (
-      rules
-      ++ (
-        if anything.right == [ ] then
-          [ ]
-        else
-          map (m: onlyIf m.head says) anything.right ++ map (onlyIf says) (builtins.attrNames read)
+    builtins.seq _checkCollision (
+      scope.mkProgram (
+        rules
+        ++ (
+          if anything.right == [ ] then
+            [ ]
+          else
+            map (m: onlyIf m.head says) anything.right ++ map (onlyIf says) openWhenNull
+        )
+        ++ builtins.concatMap (
+          m:
+          map (onlyIf m.head) (
+            m.concludes
+            ++ (
+              if m.wildBinds && m.hasSupplied then
+                builtins.filter (a: !(ruleHeads ? ${a}) && !(said ? ${a})) (builtins.attrNames readAll)
+              else
+                [ ]
+            )
+          )
+        ) anything.wrong
       )
-      ++ builtins.concatMap (
-        m: map (onlyIf m.head) (builtins.filter (a: read ? ${a}) m.concludes)
-      ) anything.wrong
-    )
-    // {
-      pending = {
-        inherit marks;
-        undefined = map (d: d.head) unheard;
-      };
-    };
+      // {
+        pending = {
+          inherit marks;
+          undefined = map (d: d.head) unheard;
+        };
+      }
+    );
 
   program =
     frozen: declarations:

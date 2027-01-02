@@ -331,7 +331,20 @@ let
             (
               builtins.seq (stableModel.checkKind "gen-program.mkModel" "adjudication" "set" a.adjudication) (
                 builtins.seq (stableModel.checkKind "gen-program.mkModel" "complete" "bool" a.complete) (
-                  mkModelCore a
+                  let
+                    missingPending =
+                      if a.program ? pending then
+                        builtins.filter (u: a.solved.verdict u != "undefined") a.program.pending.undefined
+                      else
+                        [ ];
+                  in
+                  if missingPending != [ ] then
+                    let
+                      u = builtins.head missingPending;
+                    in
+                    throw "gen-program.mkModel: `solved` was solved without the program's pending facts ('${u}' has verdict '${a.solved.verdict u}', expected 'undefined'); pass `program.pending.undefined` as undefined in `interpretation` before solving, or call `model`"
+                  else
+                    mkModelCore a
                 )
               )
             )

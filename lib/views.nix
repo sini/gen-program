@@ -323,6 +323,7 @@ let
           inherit (r.view) at;
           app = r.x.key;
           round = was.round + 1;
+          held = if names ? pending then unheard.held else { };
           tag = "${id}:${n}";
           value = view.payload.${n};
           evidence = values.evidenceOf value;
@@ -470,6 +471,7 @@ let
           name
           // {
             round = was.round + 1;
+            held = if names ? pending then unheard.held else { };
             landed = if name.round == was.round + 1 then name.landed else { };
             joined = false;
             leant = [ ];
@@ -519,6 +521,7 @@ let
             removeAttrs g [ "on" ]
             // {
               round = was.round + 1;
+              held = if names ? pending then unheard.held else { };
               rank = count + i;
             }
           ) parted.wrong
@@ -751,6 +754,7 @@ let
       allRows
       readable
       ;
+    inherit (bridge) headOf;
     readAt = at: whole (waiting.${at} or null);
     supplyHeads = concatMap (here: concatMap (concatMap (e: heldBy e.givers)) (attrValues here)) (
       attrValues listed
@@ -849,12 +853,25 @@ let
   ) listed;
   assembled = bridge.assemble allRows {
     applications = attrValues apps;
-    views = (if names ? pending then { inherit (unheard) unknown; } else { }) // {
+    views = (if names ? pending then { inherit (unheard) unknown heads; } else { }) // {
       ways =
         let
           of = mapAttrs (_: waysOf) apps;
         in
-        x: of.${x.key} x.picks;
+        if names ? pending then
+          x:
+          let
+            ws = of.${x.key} x.picks;
+          in
+          if unheard.waits && x.whole then
+            let
+              extra = unheard.mayComeAny x.app.at;
+            in
+            if extra == [ ] then ws else map (w: extra ++ w) ws
+          else
+            ws
+        else
+          x: of.${x.key} x.picks;
       # The names a body gives itself. It can lack one of them in a view, and no atom says that nobody else
       # gives it, so that absence counts as unnamed.
       own =
@@ -898,6 +915,22 @@ let
         ) (attrNames given);
     };
   };
+  priorHeld = was.held or { };
+  missingHeld =
+    if priorHeld == { } then
+      [ ]
+    else if !(names ? pending) then
+      throw "${who}: `prior` held pending bodies, so this call cannot omit `pending`"
+    else
+      builtins.filter (k: !(unheard.held ? ${k}) && !(apps ? ${k})) (attrNames priorHeld);
+  checkMissingHeld =
+    if missingHeld == [ ] then
+      true
+    else
+      let
+        b = builtins.head priorHeld.${builtins.head missingHeld};
+      in
+      throw "${who}: '${b.policy}' at '${b.at}' was held in `prior` and is neither held nor applied here";
 in
 # A refusal is handed back as it is, also to a caller who goes on calling.
 if prior.refused or false then
@@ -907,7 +940,8 @@ else if refused != [ ] then
 else
   builtins.seq
     (
-      (added == [ ] || bridge.apart (attrValues was.apps ++ added))
+      checkMissingHeld
+      && (added == [ ] || bridge.apart (attrValues was.apps ++ added))
       && (!(names ? pending) || unheard.checked)
     )
     {
@@ -921,7 +955,7 @@ else
               prelude.unique (map (v: "'${v.x.app.body.name}' at '${v.x.app.at}'") views)
             )
           }. Call again with this result as `prior` until `settled`; until then `firings` and `supplied` say what may hold, and nothing says what does"
-        else if names ? pending && unheard.waits && unheard.breach != [ ] then
+        else if names ? pending && unheard.breach != [ ] then
           throw "${who}: ${head unheard.breach}"
         else if any (d: prelude.hasPrefix prefix d.head) assembled.declarations then
           throw "${who}: a namer gave a head that begins with '${prefix}', which is how the bridge names atoms of its own; begin it otherwise"
@@ -952,6 +986,7 @@ else
           supply
           ;
         round = was.round + 1;
+        held = if names ? pending then unheard.held else { };
         leaning = settled.leant;
         inherit (settled) count;
         # The entries that got a giver, by name: whoever reads the name is looked at again.

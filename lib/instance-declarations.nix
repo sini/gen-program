@@ -447,48 +447,60 @@ let
             promote = d.promote or null;
             ${if views == null then null else "gives"} = views.gives.${id} or [ ];
           };
-      byHead =
-        builtins.all
-          (
-            g:
-            let
-              x = builtins.head g;
-              h = decls.${x}.head;
-              v = firings.${x}.view;
-              shapes = prelude.unique (map shapeOf g);
-              bad = filter (y: firings.${y}.view.ctor != "suppress") g;
-            in
-            (
-              isString h
-              || throw "${who}: a namer returned a ${builtins.typeOf h} head for the '${v.ctor}' firing ${x}; an atom is a string the caller names"
-            )
-            && (
-              bad == [ ]
-              || !(abHeads ? ${h})
-              || throw "${who}: '${h}' is named both as the fact of the '${
-                firings.${builtins.head bad}.view.ctor
-              }' firing ${builtins.head bad} of '${firings.${builtins.head bad}.view.policy}' at '${
-                firings.${builtins.head bad}.view.at
-              }' and as an abnormality; one atom is one fact"
-            )
-            && (
-              builtins.length shapes == 1
-              || throw "${who}: '${h}' names two different facts: ${builtins.concatStringsSep " and " shapes}, from the firings ${builtins.concatStringsSep ", " g}"
-            )
-          )
-          (
-            builtins.attrValues (
-              builtins.groupBy (
-                id:
-                let
-                  h = decls.${id}.head;
-                in
-                if isString h then h else ""
-              ) ids
-            )
-          );
+      byDeclHead = builtins.groupBy (
+        id:
+        let
+          h = decls.${id}.head;
+        in
+        if isString h then h else ""
+      ) ids;
+      byHead = builtins.all (
+        g:
+        let
+          x = builtins.head g;
+          h = decls.${x}.head;
+          v = firings.${x}.view;
+          shapes = prelude.unique (map shapeOf g);
+          bad = filter (y: firings.${y}.view.ctor != "suppress") g;
+        in
+        (
+          isString h
+          || throw "${who}: a namer returned a ${builtins.typeOf h} head for the '${v.ctor}' firing ${x}; an atom is a string the caller names"
+        )
+        && (
+          bad == [ ]
+          || !(abHeads ? ${h})
+          || throw "${who}: '${h}' is named both as the fact of the '${
+            firings.${builtins.head bad}.view.ctor
+          }' firing ${builtins.head bad} of '${firings.${builtins.head bad}.view.policy}' at '${
+            firings.${builtins.head bad}.view.at
+          }' and as an abnormality; one atom is one fact"
+        )
+        && (
+          builtins.length shapes == 1
+          || throw "${who}: '${h}' names two different facts: ${builtins.concatStringsSep " and " shapes}, from the firings ${builtins.concatStringsSep ", " g}"
+        )
+      ) (builtins.attrValues byDeclHead);
+      pendingApart = builtins.all (
+        p:
+        (
+          !(abHeads ? ${p.head})
+          || throw "${who}: '${p.head}' is named both as `pending.fact` for '${p.policy}' at '${p.at}' and as an abnormality; one atom is one fact"
+        )
+        && (
+          !(coordinates ? ${p.head})
+          || throw "${who}: '${p.head}' is named both as `pending.fact` for '${p.policy}' at '${p.at}' and as a coordinate; one atom is one fact"
+        )
+        && (
+          !(byDeclHead ? ${p.head})
+          || builtins.all (
+            id: views != null && views.unknown or null != null && views.unknown ? ${id}
+          ) byDeclHead.${p.head}
+          || throw "${who}: '${p.head}' is named both as `pending.fact` for '${p.policy}' at '${p.at}' and as a conclusion; one atom is one fact"
+        )
+      ) (if views == null then [ ] else views.heads or [ ]);
     in
-    builtins.seq (byHead && coordinatesApart && conclusionsApart) {
+    builtins.seq (byHead && coordinatesApart && conclusionsApart && pendingApart) {
       declarations =
         (
           if views == null then
