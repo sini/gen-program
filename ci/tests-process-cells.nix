@@ -311,7 +311,10 @@ let
         prior = null;
       };
     in
-    builtins.deepSeq (map (d: d.head) res.declarations) (builtins.length res.declarations);
+    let
+      v = res.model.resolve (res.atom "reach" [ "s${toString (size - 1)}" ]);
+    in
+    builtins.seq v.included (builtins.length res.declarations);
 
   aggOneGroup =
     let

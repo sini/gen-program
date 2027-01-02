@@ -450,7 +450,7 @@ let
       tableFor,
       indexFor,
     }:
-    lits: initEnv:
+    lits: initEnvs:
     let
       boundCount = env: lit: length (filter (a: !(isVar a) || (env ? ${a.var})) lit.args);
       go =
@@ -494,8 +494,9 @@ let
           in
           go rest nextEnvs;
     in
-    go lits [ initEnv ];
+    go lits initEnvs;
 
+  # Semi-naive fixpoint closure over ONE path (handles both unary chains and multi-literal joins).
   computeClosure =
     {
       relMap,
@@ -505,167 +506,166 @@ let
       typedRules,
     }:
     let
-      splitRules = map (
-        r:
-        let
-          factLits = filter (l: frozenTableMap ? ${relKey "relationalProgram" l.rel}) r.pos;
-          derivedLits = filter (l: !(frozenTableMap ? ${relKey "relationalProgram" l.rel})) r.pos;
-        in
-        r // { inherit factLits derivedLits; }
-      ) typedRules;
-
-      maxDerivedPos = foldl' (
-        m: r:
-        let
-          n = length r.derivedLits;
-        in
-        if n > m then n else m
-      ) 0 splitRules;
+      isDerivedLit = l: !(frozenTableMap ? ${relKey "relationalProgram" l.rel});
+      seedRules = filter (r: !(any isDerivedLit r.pos)) typedRules;
+      derivedRules = filter (r: any isDerivedLit r.pos) typedRules;
 
       factJoin = joinLits {
         tableFor = l: frozenTableMap.${relKey "relationalProgram" l.rel};
         indexFor = l: factIndex.${relKey "relationalProgram" l.rel};
       };
 
-      mkNode = rel: rk: tuple: {
-        key = toJSON [
-          rk
-          tuple
-        ];
-        inherit rel rk tuple;
-      };
+      emptyDerived = listToAttrs (
+        map (rk: {
+          name = rk;
+          value = [ ];
+        }) (attrNames relMap)
+      );
 
-      externalSeeds = map (s: mkNode s.rel s.rk s.tuple) seedAtoms;
+      seedItems =
+        map (s: {
+          inherit (s) rk tuple;
+        }) seedAtoms
+        ++ concatMap (
+          r:
+          map (env: {
+            rk = r.headRk;
+            tuple = map (resolveArg env) r.head.args;
+          }) (factJoin r.pos [ { } ])
+        ) seedRules;
 
-      unaryClosure =
+      seedByRk = groupBy (it: it.rk) seedItems;
+      seedDelta = builtins.mapAttrs (
+        rk: _: prelude.unique (map (it: it.tuple) (seedByRk.${rk} or [ ]))
+      ) emptyDerived;
+      seedSeen = builtins.mapAttrs (_: ts: prelude.genAttrs (map toJSON ts) (_: true)) seedDelta;
+
+      stepState =
+        {
+          total,
+          totalIdx,
+          totalSeen,
+          delta,
+        }:
         let
-          seedRules = filter (r: r.derivedLits == [ ]) splitRules;
-          stepRules = filter (r: length r.derivedLits == 1) splitRules;
-          byPredRk = groupBy (r: relKey "relationalProgram" (head r.derivedLits).rel) stepRules;
-          ruleSeeds = concatMap (
-            r:
-            map (env: mkNode r.head.rel r.headRk (map (resolveArg env) r.head.args)) (factJoin r.factLits { })
-          ) seedRules;
-        in
-        builtins.genericClosure {
-          startSet = externalSeeds ++ ruleSeeds;
-          operator =
-            item:
-            concatMap (
-              r:
+          allJoin = joinLits {
+            tableFor =
+              l:
               let
-                dlit = head r.derivedLits;
-                env0 = unifyTuple dlit { } item.tuple;
+                rk = relKey "relationalProgram" l.rel;
               in
-              if env0 == null then
+              if frozenTableMap ? ${rk} then frozenTableMap.${rk} else total.${rk};
+            indexFor =
+              l:
+              let
+                rk = relKey "relationalProgram" l.rel;
+              in
+              if factIndex ? ${rk} then factIndex.${rk} else totalIdx.${rk};
+          };
+
+          stepRule =
+            r:
+            let
+              nPos = length r.pos;
+              derivedPositions = filter (i: isDerivedLit (elemAt r.pos i)) (genList (i: i) nPos);
+            in
+            concatMap (
+              j:
+              let
+                dlit = elemAt r.pos j;
+                drk = relKey "relationalProgram" dlit.rel;
+                dtuples = delta.${drk};
+              in
+              if dtuples == [ ] then
                 [ ]
               else
-                map (env: mkNode r.head.rel r.headRk (map (resolveArg env) r.head.args)) (factJoin r.factLits env0)
-            ) (byPredRk.${item.rk} or [ ]);
-        };
-
-      conjunctiveClosure =
-        let
-          emptyDerived = listToAttrs (
-            map (rk: {
-              name = rk;
-              value = [ ];
-            }) (attrNames relMap)
-          );
-          derivedRules = filter (r: r.derivedLits != [ ]) splitRules;
-          seedRules = filter (r: r.derivedLits == [ ]) splitRules;
-          seedItems =
-            map (s: {
-              inherit (s) rk tuple;
-            }) seedAtoms
-            ++ concatMap (
-              r:
-              map (env: {
-                rk = r.headRk;
-                tuple = map (resolveArg env) r.head.args;
-              }) (factJoin r.factLits { })
-            ) seedRules;
-          seedByRk = groupBy (it: it.rk) seedItems;
-          seedDerived = builtins.mapAttrs (
-            rk: _: prelude.unique (map (it: it.tuple) (seedByRk.${rk} or [ ]))
-          ) emptyDerived;
-
-          stepState =
-            derived:
-            let
-              derivedIdx = builtins.mapAttrs (_: indexTable) derived;
-              allJoin = joinLits {
-                tableFor =
-                  l:
-                  let
-                    rk = relKey "relationalProgram" l.rel;
-                  in
-                  if frozenTableMap ? ${rk} then frozenTableMap.${rk} else derived.${rk};
-                indexFor =
-                  l:
-                  let
-                    rk = relKey "relationalProgram" l.rel;
-                  in
-                  if factIndex ? ${rk} then factIndex.${rk} else derivedIdx.${rk};
-              };
-              newItems = concatMap (
-                r:
+                let
+                  initEnvs = concatMap (
+                    t:
+                    let
+                      e = unifyTuple dlit { } t;
+                    in
+                    if e == null then [ ] else [ e ]
+                  ) dtuples;
+                  otherLits = map (i: elemAt r.pos i) (filter (i: i != j) (genList (i: i) nPos));
+                  envs = allJoin otherLits initEnvs;
+                in
                 map (env: {
                   rk = r.headRk;
                   tuple = map (resolveArg env) r.head.args;
-                }) (allJoin r.pos { })
-              ) derivedRules;
-              newByRk = groupBy (it: it.rk) newItems;
-              nextDerived = builtins.mapAttrs (
-                rk: oldTuples:
-                let
-                  added = map (it: it.tuple) (newByRk.${rk} or [ ]);
-                in
-                if added == [ ] then oldTuples else prelude.unique (oldTuples ++ added)
-              ) derived;
-              changed = any (rk: length nextDerived.${rk} != length derived.${rk}) (attrNames derived);
-            in
-            {
-              derived = nextDerived;
-              done = !changed;
-            };
+                }) envs
+            ) derivedPositions;
 
-          rounds = builtins.genericClosure {
-            startSet = [
-              {
-                key = "0";
-                step = 0;
-                derived = seedDerived;
-                done = false;
-              }
-            ];
-            operator =
-              st:
-              if st.done then
-                [ ]
-              else
-                let
-                  nxt = stepState st.derived;
-                in
-                [
-                  {
-                    key = toString (st.step + 1);
-                    step = st.step + 1;
-                    inherit (nxt) derived done;
-                  }
-                ];
-          };
-          finalState = foldl' (a: b: if b.step > a.step then b else a) (head rounds) (tail rounds);
+          rawNew = concatMap stepRule derivedRules;
+          newByRk = groupBy (it: it.rk) rawNew;
+          nextDelta = builtins.mapAttrs (
+            rk: seen:
+            let
+              cands = prelude.unique (map (it: it.tuple) (newByRk.${rk} or [ ]));
+            in
+            filter (t: !(seen ? ${toJSON t})) cands
+          ) totalSeen;
+          nextTotal = builtins.mapAttrs (rk: old: old ++ nextDelta.${rk}) total;
+          nextTotalSeen = builtins.mapAttrs (
+            rk: oldSeen:
+            if nextDelta.${rk} == [ ] then
+              oldSeen
+            else
+              oldSeen // prelude.genAttrs (map toJSON nextDelta.${rk}) (_: true)
+          ) totalSeen;
+          nextTotalIdx = builtins.mapAttrs (
+            rk: oldIdx: if nextDelta.${rk} == [ ] then oldIdx else indexTable nextTotal.${rk}
+          ) totalIdx;
+          done = all (rk: nextDelta.${rk} == [ ]) (attrNames relMap);
         in
-        finalState.derived;
+        {
+          total = nextTotal;
+          totalIdx = nextTotalIdx;
+          totalSeen = nextTotalSeen;
+          delta = nextDelta;
+          inherit done;
+        };
+
+      rounds = builtins.genericClosure {
+        startSet = [
+          {
+            key = "0";
+            step = 0;
+            total = seedDelta;
+            totalIdx = builtins.mapAttrs (_: indexTable) seedDelta;
+            totalSeen = seedSeen;
+            delta = seedDelta;
+            done = all (rk: seedDelta.${rk} == [ ]) (attrNames relMap);
+          }
+        ];
+        operator =
+          st:
+          if st.done then
+            [ ]
+          else
+            let
+              nxt = stepState {
+                inherit (st)
+                  total
+                  totalIdx
+                  totalSeen
+                  delta
+                  ;
+              };
+            in
+            [
+              (
+                nxt
+                // {
+                  key = toString (st.step + 1);
+                  step = st.step + 1;
+                }
+              )
+            ];
+      };
+      finalState = foldl' (a: b: if b.step > a.step then b else a) (head rounds) (tail rounds);
     in
-    if maxDerivedPos <= 1 then
-      let
-        byRk = groupBy (it: it.rk) unaryClosure;
-      in
-      builtins.mapAttrs (rk: _: map (it: it.tuple) (byRk.${rk} or [ ])) relMap
-    else
-      conjunctiveClosure;
+    finalState.total;
 
   relationalProgram =
     prelude.door
@@ -982,6 +982,10 @@ let
               if factIndex ? ${rk} then factIndex.${rk} else derivedIndex.${rk};
           };
 
+          allFactKeys =
+            (if prior == null then { } else prior._relationalMeta.factKeys)
+            // builtins.mapAttrs (_: _: true) factMap;
+
           derivedDecls = concatMap (
             r:
             map (
@@ -991,13 +995,15 @@ let
               in
               {
                 head = atomOf r.head.rel headIds;
-                pos = map (l: atomOf l.rel (map (resolveArg env) l.args)) r.pos;
+                pos = map (l: atomOf l.rel (map (resolveArg env) l.args)) (
+                  filter (l: !(allFactKeys ? ${relKey "relationalProgram" l.rel})) r.pos
+                );
                 neg = map (l: atomOf l.rel (map (resolveArg env) l.args)) (r.neg or [ ]);
                 relata = headIds;
                 label = r.head.label or null;
                 promote = r.head.promote or null;
               }
-            ) (allJoin r.pos { })
+            ) (allJoin r.pos [ { } ])
           ) typedRules;
 
           factDecls = concatMap (
@@ -1035,6 +1041,7 @@ let
           _relationalMeta = {
             allRels = factMap // relMap // priorRelMap;
             allTuples = frozenTableMap // derivedTuples;
+            factKeys = allFactKeys;
             inherit domainSets;
           };
         }
