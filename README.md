@@ -730,9 +730,11 @@ agg.groups.g # { group = "g"; status = "exact"; count = 1; sum = 2; min = 2; max
 - **Public reading**: `relationalProgram` exposes lazy `{ domains; signatures; interpretation; }`
   beside `{ program; model; declarations; declaredCandidates; atom; }`, accumulating across
   `prior` passes without forcing `program`, `model`, or `extraDeclarations`.
-- **Scaling note**: grounding is linear in thunks; one verdict over a relation with two derived
-  literals is still quadratic in `gen-scope`'s own rounds, and so is a chain with one such
-  unrelated rule beside it.
+- **Scaling note**: Grounding over indexed input joins is linear in the measured cases. Recursive
+  two-derived-literal chains use an indexed frontier rather than rescanning the whole program each
+  round; the measured thunk cost is near-linear, including an unrelated two-body rule. Growing
+  derived-set copies may still have quadratic allocation cost, and unconstrained products retain
+  their inherent cost.
 
 ## What it does not do, and does not claim
 
