@@ -275,29 +275,33 @@ let
           policy
           at
         ];
+      isInert = e: e.binds == [ ] && e.suppresses == [ ] && e.concludes == [ ];
       # A held body that is surely suppressed is not pending: what it says would not hold.
       ofHeld =
         b:
-        let
-          applies = appliesAt b.policy b.at;
-        in
-        [
-          (rule applies (
-            tm.all [
-              b.when
-              (tm.not (tm.has (abnormal b.policy b.at)))
-            ]
-          ))
-          (rule (pendingHead b.policy b.at) (
-            tm.all [
-              (tm.has applies)
-              isOpen
-            ]
-          ))
-        ];
+        if isInert (effectsOf "held" b.policy b.at) then
+          [ ]
+        else
+          let
+            applies = appliesAt b.policy b.at;
+          in
+          [
+            (rule applies (
+              tm.all [
+                b.when
+                (tm.not (tm.has (abnormal b.policy b.at)))
+              ]
+            ))
+            (rule (pendingHead b.policy b.at) (
+              tm.all [
+                (tm.has applies)
+                isOpen
+              ]
+            ))
+          ];
       ofWaiting =
         s:
-        if s.state == "held" then
+        if s.state == "held" || isInert s.effects then
           [ ]
         else
           map
@@ -321,14 +325,22 @@ let
         s:
         if s.effects.suppresses == null then
           [ (rule (strikesAt s.at) (tm.has s.head)) ]
-        else
+        else if isList s.effects.suppresses then
           map (
             q:
             if apps ? ${keyOf q s.at} || held ? ${keyOf q s.at} then
               rule (abnormal q s.at) (tm.has s.head)
             else
               throw "${who}: `pending.effects` of '${s.policy}' at '${s.at}' says that it may suppress '${q}', and no body of that name is applied or held there"
-          ) s.effects.suppresses;
+          ) s.effects.suppresses
+        else
+          let
+            ex = set s.effects.suppresses.except;
+          in
+          map (h: rule h (tm.has s.head)) (
+            map (x: x.self.head) (filter (x: !(ex ? ${x.app.body.name})) (appsAt.${s.at} or [ ]))
+            ++ map (b: abnormal b.policy s.at) (filter (b: !(ex ? ${b.policy})) (heldAt.${s.at} or [ ]))
+          );
       thereAt =
         at:
         map (x: x.self.head) (appsAt.${at} or [ ]) ++ map (b: abnormal b.policy at) (heldAt.${at} or [ ]);
@@ -351,6 +363,23 @@ let
           ) (attrNames (views.readable // coming))
         else
           [ ];
+      supplyHeadsAt =
+        mapAttrs
+          (
+            _: rs:
+            map (r: {
+              names = attrNames r.view.payload;
+              head = views.headOf r.view;
+            }) rs
+          )
+          (
+            groupBy (r: r.view.at) (
+              filter (
+                { view, ... }:
+                !(isUnknown view) && view.ctor == "member" && elem (view.kind or null) names.supplies
+              ) allRows
+            )
+          );
     in
     {
       # The record is refused at the call, whoever reads what.
@@ -374,37 +403,31 @@ let
               inherit (r) view;
               strikes = view.ctor == "suppress";
               isSupply = view.ctor == "member" && elem (view.kind or null) names.supplies;
-              statesToCheck = [
-                "held"
-              ]
-              ++ (if r.x.whole || (readBy.${view.at} or { }) ? ${r.x.key} then [ "waiting" ] else [ ]);
-              checkState =
-                st:
-                let
-                  said = effectsOf st view.policy view.at;
-                in
-                if strikes then
-                  map (
-                    n:
-                    "'${view.policy}' at '${view.at}' suppresses '${n}', and `pending.effects` (${st}) says that it never does"
-                  ) (filter (forbids said.suppresses) [ view.target ])
-                else if isSupply then
-                  map (
-                    n:
-                    "'${view.policy}' at '${view.at}' gives '${n}', and `pending.effects` (${st}) says that it never does"
-                  ) (filter (forbids said.binds) (attrNames view.payload))
-                else
-                  let
-                    h = views.headOf view;
-                  in
+              said = effectsOf "held" view.policy view.at;
+            in
+            if strikes then
+              map (
+                n:
+                "'${view.policy}' at '${view.at}' suppresses '${n}', and `pending.effects` (held) says that it never does"
+              ) (filter (forbids said.suppresses) [ view.target ])
+            else
+              let
+                h = views.headOf view;
+                concludeBreach =
                   if said.concludes != null && !(elem h said.concludes) then
                     [
-                      "'${view.policy}' at '${view.at}' concludes '${h}', and `pending.effects` (${st}) says that it never does"
+                      "'${view.policy}' at '${view.at}' concludes '${h}', and `pending.effects` (held) says that it never does"
                     ]
                   else
                     [ ];
-            in
-            concatMap checkState statesToCheck
+              in
+              if isSupply then
+                map (
+                  n:
+                  "'${view.policy}' at '${view.at}' gives '${n}', and `pending.effects` (held) says that it never does"
+                ) (filter (forbids said.binds) (attrNames view.payload))
+              else
+                concludeBreach
           ) (filter ({ view, ... }: !(isUnknown view)) allRows);
       rules = [
         {
@@ -419,7 +442,14 @@ let
                 state
                 head
                 ;
-              inherit (s.effects) concludes;
+              concludes =
+                if s.effects.concludes == null then
+                  null
+                else
+                  s.effects.concludes
+                  ++ concatMap (sh: if any (n: !(forbids s.effects.binds n)) sh.names then [ sh.head ] else [ ]) (
+                    supplyHeadsAt.${s.at} or [ ]
+                  );
               inert = s.effects.binds == [ ] && s.effects.suppresses == [ ] && s.effects.concludes == [ ];
               wildBinds = !(isList s.effects.binds);
               hasSupplied = names ? suppliedFact;

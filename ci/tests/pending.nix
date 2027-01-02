@@ -569,15 +569,24 @@ in
     test-supplied-fact-of-an-unread-name-is-covered =
       let
         check =
-          binds:
+          binds: concludes:
           let
-            r = p.call (effects { late.binds = binds; }) [
-              {
-                policy = "late";
-                at = "p";
-                when = t.always;
-              }
-            ] null [ ];
+            r =
+              p.call
+                (effects {
+                  late = {
+                    inherit binds concludes;
+                  };
+                })
+                [
+                  {
+                    policy = "late";
+                    at = "p";
+                    when = t.always;
+                  }
+                ]
+                null
+                [ ];
             m = p.model [
               {
                 head = "noSize";
@@ -607,9 +616,9 @@ in
           ]
         ]
         [
-          (check [ "size" ])
-          (check null)
-          (check { except = [ "desk" ]; })
+          (check [ "size" ] [ ])
+          (check null null)
+          (check { except = [ "desk" ]; } null)
         ];
 
     test-concludes-is-opened-even-for-governed-heads =
@@ -814,7 +823,7 @@ in
         {
           bareFirst = {
             one = [
-              "U"
+              "P"
               "yes"
             ];
             two = [
@@ -825,7 +834,7 @@ in
           contextFirst = {
             one = [
               "yes"
-              "U"
+              "P"
             ];
             two = [
               "yes"
@@ -848,5 +857,204 @@ in
           contextFirst = go [ "g1" "r" ] [ "g0" ];
           together = go [ "g0" "g1" "r" ] [ ];
         };
+
+    test-rule-edges-and-unresolved-accept-pending-declarations =
+      let
+        r = p.call (effects { clock.concludes = [ (said "calm") ]; }) [
+          {
+            policy = "clock";
+            at = "p";
+            when = t.always;
+          }
+        ] null [ ];
+        ds = r.declarations ++ [
+          {
+            head = "e";
+            relata = [
+              "a"
+              "b"
+            ];
+            label = "l";
+            when = t.has (said "calm");
+          }
+        ];
+        m = genProgram.model {
+          program = genProgram.program [
+            "a"
+            "b"
+          ] ds;
+          interpretation = [ ];
+          complete = true;
+          prior = null;
+        };
+      in
+      cell
+        {
+          edges = [
+            {
+              from = "a";
+              label = "l";
+              to = "b";
+            }
+          ];
+          unresolved = [ ];
+          rules = builtins.length ds;
+        }
+        {
+          edges = (genProgram.ruleEdges m ds).candidates;
+          unresolved = genProgram.unresolvedRelata [
+            "a"
+            "b"
+          ] ds;
+          rules = builtins.length (map genProgram.rule ds);
+        };
+
+    test-inert-held-body-does-not-hold-may-open =
+      let
+        r = p.call (effects { }) [
+          {
+            policy = "bundle";
+            at = "p";
+            when = t.always;
+          }
+        ] null [ ];
+        m = p.model [
+          {
+            head = "alone";
+            when = t.not (t.has "may:bundle@p");
+            relata = [ ];
+          }
+        ] r;
+      in
+      cell "yes" (flag m "alone");
+
+    test-waiting-effects-accept-facts-concluded-before-waiting =
+      let
+        reader =
+          {
+            desk,
+            size ? null,
+            ...
+          }:
+          [ (v.say (if size == null then "small" else "big")) ];
+        fx =
+          o:
+          nothing
+          // (
+            if o.policy == "reader" && o.state == "held" then
+              {
+                concludes = [
+                  (said "small")
+                  (said "big")
+                ];
+              }
+            else if o.policy == "reader" && o.state == "waiting" then
+              { concludes = [ (said "big") ]; }
+            else
+              { }
+          );
+        r1 = p.call fx [ ] null [ (p.app { } "reader" reader) ];
+        r = p.call fx [ ] r1 [ ];
+      in
+      cell "yes" (flag (p.model [ ] r) (said "small"));
+
+    test-shared-fact-head-of-applied-giver-is-opened-for-held-giver =
+      let
+        shared = v.names // {
+          inherit (v) suppliedFact;
+          fact = x: {
+            head =
+              if x.ctor == "member" then
+                "gives:${builtins.toJSON x.payload}@${x.at}"
+              else
+                "says:${x.payload.said}@${x.at}";
+            relata = [ ];
+          };
+        };
+        g = { desk, ... }: [ (v.give { colour = "dark"; }) ];
+        s = { desk, ... }: [ (v.strike "g") ];
+        headA = ''gives:{"colour":"dark"}@p'';
+        fx = effects {
+          g.binds = [ "colour" ];
+          s.suppresses = [ "g" ];
+          late.binds = [ "colour" ];
+        };
+        call =
+          prior: a:
+          genProgram.instanceDeclarations (
+            shared
+            // {
+              inherit prior;
+              pending = p.pending fx [
+                {
+                  policy = "late";
+                  at = "p";
+                  when = t.always;
+                }
+              ];
+            }
+          ) a;
+        end = r: if r.settled then r else end (call r [ ]);
+        r = end (
+          call null [
+            (p.app { } "g" g)
+            (p.app { } "s" s)
+          ]
+        );
+        m = p.model [
+          {
+            head = "noDark";
+            when = t.not (t.has headA);
+            relata = [ ];
+          }
+        ] r;
+      in
+      cell "U" (flag m "noDark");
+
+    test-suppresses-except-excludes-named-bodies =
+      let
+        r =
+          p.call
+            (effects {
+              clock.suppresses = {
+                except = [ "lost" ];
+              };
+            })
+            [
+              {
+                policy = "clock";
+                at = "p";
+                when = t.always;
+              }
+              {
+                policy = "lost";
+                at = "p";
+                when = t.always;
+              }
+            ]
+            null
+            [ ];
+        m = p.model [
+          {
+            head = "safe";
+            when = t.not (t.has "ab:lost@p");
+            relata = [ ];
+          }
+        ] r;
+      in
+      cell "yes" (flag m "safe");
+
+    test-unread-concludes-is-not-opened =
+      let
+        r = p.call (effects { clock.concludes = [ (said "calm") ]; }) [
+          {
+            policy = "clock";
+            at = "p";
+            when = t.always;
+          }
+        ] null [ ];
+        m = p.model [ ] r;
+      in
+      cell "P" (flag m (said "calm"));
   };
 }

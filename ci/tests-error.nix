@@ -1604,5 +1604,37 @@ in
         ).declarations;
       expectedError.msg = exactly "gen-program.instanceDeclarations: `pending.effects` `binds` must be null, a list of strings, or `{ except = <list>; }`, got int";
     };
+
+    test-wild-binds-beside-closed-concludes-with-open-read-refuses = {
+      expr =
+        let
+          r =
+            pendingFix.call
+              (_: {
+                binds = {
+                  except = [ "desk" ];
+                };
+                suppresses = [ ];
+                concludes = [ ];
+              })
+              [
+                {
+                  policy = "late";
+                  at = "p";
+                  when = pendingFix.t.always;
+                }
+              ]
+              null
+              [ ];
+        in
+        pendingFix.model [
+          {
+            head = "noGate";
+            when = pendingFix.t.not (pendingFix.t.has "gate");
+            relata = [ ];
+          }
+        ] r;
+      expectedError.msg = exactly "gen-program: `pending.effects` (held) of 'late' at 'p' has wild `binds` beside a closed `concludes` while a condition reads 'gate', which nothing states; list the names in `binds` or set `concludes = null`";
+    };
   };
 }
