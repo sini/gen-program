@@ -896,5 +896,94 @@ in
       );
       expected = true;
     };
+
+    test-refuse-ambiguous-tuple-both-atom-and-rel-args = {
+      expr = refused (
+        genProgram.aggregate {
+          source = pq;
+          groups = [ "g" ];
+          tuples = [
+            {
+              group = "g";
+              member = "s0";
+              atom = pq.atom "qq" [ "s0" ];
+              rel = "q";
+              args = [ "s0" ];
+              value = 1;
+            }
+          ];
+        }
+      );
+      expected = true;
+    };
+
+    test-refuse-malformed-atom-string-no-fromJSON = {
+      expr = refused (
+        genProgram.aggregate {
+          source = pq;
+          groups = [ "g" ];
+          tuples = [
+            {
+              group = "g";
+              member = "s0";
+              atom = "{malformed-json";
+              value = 1;
+            }
+          ];
+        }
+      );
+      expected = true;
+    };
+
+    test-refuse-prior-fact-redeclaration = {
+      expr = refused (
+        genProgram.relationalProgram {
+          domains = base.domains;
+          facts = {
+            p = {
+              signature = [ "s" ];
+              tuples = [ [ "s1" ] ];
+            };
+          };
+          prior = pq;
+          relations = {
+            later = [ "s" ];
+          };
+          rules = [ ];
+          complete = true;
+        }
+      );
+      expected = true;
+    };
+
+    test-later-relationalProgram-reads-prior-relation = {
+      expr =
+        let
+          r2 = genProgram.relationalProgram {
+            domains = base.domains;
+            facts = { };
+            prior = pq;
+            relations = {
+              warn = [ "s" ];
+            };
+            rules = [
+              {
+                name = "warn";
+                head = L "warn" [ "x" ];
+                pos = [ (L "q" [ "x" ]) ];
+              }
+            ];
+            complete = true;
+          };
+        in
+        {
+          warn_s0 = tv r2.model (r2.atom "warn" [ "s0" ]);
+          warn_s1 = tv r2.model (r2.atom "warn" [ "s1" ]);
+        };
+      expected = {
+        warn_s0 = "T";
+        warn_s1 = "F";
+      };
+    };
   };
 }

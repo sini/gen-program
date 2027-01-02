@@ -223,8 +223,21 @@
             done
           done
 
-          [ "$ran" = "57" ] || die runner "expected 57 evaluations, ran $ran"
-          echo "tests-process: 11 cells, every exit read unpiped, every count read" > $out
+          cells=${./tests-process-cells.nix}
+          libSrc=$cleanLib
+          for arm in rel-one-join rel-two-joins rel-chain; do
+            for n in 64 128 256; do
+              at "$arm" "$n" "null"
+              echo "$arm n=$n: $thunks $calls $primops $bytes thunks / calls / primop calls / bytes"
+            done
+          done
+          for n in 256 512 1024; do
+            at agg-one-group "$n" "null"
+            echo "agg-one-group n=$n: $thunks $calls $primops $bytes thunks / calls / primop calls / bytes"
+          done
+
+          [ "$ran" = "69" ] || die runner "expected 69 evaluations, ran $ran"
+          echo "tests-process: 15 cells, every exit read unpiped, every count read" > $out
         ''
         + ''
           cat "$out"

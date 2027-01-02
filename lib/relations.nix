@@ -25,7 +25,6 @@ let
     foldl'
     genList
     groupBy
-    hasAttr
     head
     isAttrs
     isBool
@@ -66,8 +65,28 @@ let
       in
       genList (col: groupBy (t: elemAt t col) tuples) arity;
 
-  # Validate and normalize `facts` (either an attrset `{ <name> = { signature; tuples; } | [ tuple ]; }`
-  # or a list `[ { relation; signature; tuples; } ]`).
+  checkDomains =
+    domains:
+    if !isAttrs domains then
+      throw "gen-program.relationalProgram: `domains` must be an attrset"
+    else
+      all (
+        d:
+        let
+          xs = domains.${d};
+        in
+        if !isList xs then
+          throw "gen-program.relationalProgram: domain '${d}' must be a list of string identifiers"
+        else
+          all (
+            id:
+            if isString id && id != "" then
+              true
+            else
+              throw "gen-program.relationalProgram: domain '${d}' contains invalid identifier ${toJSON id}"
+          ) xs
+      ) (attrNames domains);
+
   normalizeFacts =
     domains: facts:
     let
@@ -118,11 +137,7 @@ let
         builtins.seq (_sigOk && _tuplesOk) {
           key = rk;
           value = {
-            inherit
-              rel
-              sig
-              tuples
-              ;
+            inherit rel sig tuples;
           };
         };
       entries =
@@ -146,7 +161,6 @@ let
     else
       builtins.mapAttrs (_: xs: (head xs).value) grouped;
 
-  # Validate derived `relations` (`{ <name> = [ <domainName> ... ]; }`).
   normalizeRelations =
     domains: relations:
     if !isAttrs relations then
@@ -180,6 +194,305 @@ let
         ) (attrNames relations)
       );
 
+  checkRule =
+    {
+      allSigs,
+      isFrozenFact,
+      priorRelMap,
+      domainSets,
+    }:
+    rule:
+    let
+      _rShape =
+        if !isAttrs rule || !(rule ? name) || !(rule ? head) || !(rule ? pos) then
+          throw "gen-program.relationalProgram: each rule must have `name`, `head`, `pos`"
+        else
+          true;
+      headRk = relKey "relationalProgram" rule.head.rel;
+      _headAllowed =
+        if isFrozenFact headRk then
+          if priorRelMap ? ${headRk} then
+            throw "gen-program.relationalProgram: rule '${rule.name}' cannot target relation ${toJSON rule.head.rel}, which is already frozen by `prior`"
+          else
+            throw "gen-program.relationalProgram: rule '${rule.name}' cannot have fact relation ${toJSON rule.head.rel} as its head"
+        else
+          true;
+      checkLit =
+        posLabel: lit:
+        let
+          rk =
+            if isAttrs lit && lit ? rel && lit ? args then
+              relKey "relationalProgram" lit.rel
+            else
+              throw "gen-program.relationalProgram: rule '${rule.name}' ${posLabel} literal must have `rel` and `args`";
+        in
+        if !(allSigs ? ${rk}) then
+          throw "gen-program.relationalProgram: rule '${rule.name}' ${posLabel} references unknown relation ${toJSON lit.rel}"
+        else
+          let
+            sig = allSigs.${rk};
+          in
+          if !isList lit.args || length lit.args != length sig then
+            throw "gen-program.relationalProgram: rule '${rule.name}' ${posLabel} applies ${toJSON lit.rel} to ${toString (length lit.args)} arg(s), expected arity ${toString (length sig)}"
+          else
+            concatMap (
+              i:
+              let
+                a = elemAt lit.args i;
+                d = elemAt sig i;
+              in
+              if isVar a then
+                [
+                  {
+                    var = a.var;
+                    domain = d;
+                  }
+                ]
+              else if !(isAttrs a && isString (a.id or null)) then
+                throw "gen-program.relationalProgram: rule '${rule.name}' ${posLabel} constant arg must be `{ id = <string>; }`"
+              else if !(domainSets.${d} ? ${a.id}) then
+                throw "gen-program.relationalProgram: rule '${rule.name}' ${posLabel} constant '${a.id}' does not belong to domain '${d}'"
+              else
+                [ ]
+            ) (genList (i: i) (length sig));
+
+      posBindings = builtins.seq (_rShape && _headAllowed) (concatMap (checkLit "pos") rule.pos);
+      headBindings = checkLit "head" rule.head;
+      negBindings = concatMap (checkLit "neg") (rule.neg or [ ]);
+      allBindings = posBindings ++ headBindings ++ negBindings;
+
+      posVarSet = prelude.genAttrs (map (b: b.var) posBindings) (_: true);
+      unsafeHead = filter (b: !(posVarSet ? ${b.var})) headBindings;
+      unsafeNeg = filter (b: !(posVarSet ? ${b.var})) negBindings;
+
+      byVar = groupBy (b: b.var) allBindings;
+      varDomains = builtins.mapAttrs (
+        v: bs:
+        let
+          ds = prelude.unique (map (b: b.domain) bs);
+        in
+        if length ds != 1 then
+          throw "gen-program.relationalProgram: rule '${rule.name}' uses variable '${v}' across mismatched domains ${toJSON ds}"
+        else
+          head ds
+      ) byVar;
+    in
+    if unsafeHead != [ ] then
+      throw "gen-program.relationalProgram: rule '${rule.name}' has unbound head variable(s) ${
+        toJSON (map (b: b.var) unsafeHead)
+      }"
+    else if unsafeNeg != [ ] then
+      throw "gen-program.relationalProgram: rule '${rule.name}' has unbound negated variable(s) ${
+        toJSON (map (b: b.var) unsafeNeg)
+      }"
+    else
+      builtins.deepSeq (builtins.attrValues varDomains) (
+        rule
+        // {
+          inherit varDomains headRk;
+        }
+      );
+
+  resolveArg = env: a: if isVar a then env.${a.var} else a.id;
+
+  unifyTuple =
+    lit: env: tuple:
+    foldl' (
+      acc: i:
+      if acc == null then
+        null
+      else
+        let
+          a = elemAt lit.args i;
+          v = elemAt tuple i;
+        in
+        if !(isVar a) then
+          if a.id == v then acc else null
+        else if acc ? ${a.var} then
+          if acc.${a.var} == v then acc else null
+        else
+          acc // { ${a.var} = v; }
+    ) env (genList (i: i) (length lit.args));
+
+  expandFromTable =
+    tuples: idxList: lit: env:
+    let
+      arity = length lit.args;
+      boundCols = filter (
+        i:
+        let
+          a = elemAt lit.args i;
+        in
+        !(isVar a) || (env ? ${a.var})
+      ) (genList (i: i) arity);
+      candLists = map (
+        col:
+        let
+          val = resolveArg env (elemAt lit.args col);
+        in
+        (elemAt idxList col).${val} or [ ]
+      ) boundCols;
+      candidates =
+        if tuples == [ ] then
+          [ ]
+        else if boundCols == [ ] then
+          tuples
+        else
+          foldl' (a: b: if length a <= length b then a else b) (head candLists) (tail candLists);
+    in
+    concatMap (
+      t:
+      let
+        env' = unifyTuple lit env t;
+      in
+      if env' == null then [ ] else [ env' ]
+    ) candidates;
+
+  computeClosure =
+    {
+      relMap,
+      baseFactsByRule,
+    }:
+    let
+      maxDerivedPos = foldl' (
+        m: x:
+        let
+          n = length x.rule.derivedLits;
+        in
+        if n > m then n else m
+      ) 0 baseFactsByRule;
+
+      unaryClosure =
+        let
+          seedRules = filter (x: x.rule.derivedLits == [ ]) baseFactsByRule;
+          stepRules = filter (x: length x.rule.derivedLits == 1) baseFactsByRule;
+          byPredRk = groupBy (x: relKey "relationalProgram" (head x.rule.derivedLits).rel) stepRules;
+          mkNode = rel: rk: tuple: {
+            key = toJSON [
+              rk
+              tuple
+            ];
+            inherit rel rk tuple;
+          };
+          seedItems = concatMap (
+            x:
+            map (env: mkNode x.rule.head.rel x.rule.headRk (map (resolveArg env) x.rule.head.args)) x.baseEnvs
+          ) seedRules;
+        in
+        builtins.genericClosure {
+          startSet = seedItems;
+          operator =
+            item:
+            concatMap (
+              x:
+              let
+                r = x.rule;
+                dlit = head r.derivedLits;
+              in
+              concatMap (
+                benv:
+                let
+                  env' = unifyTuple dlit benv item.tuple;
+                in
+                if env' == null then [ ] else [ (mkNode r.head.rel r.headRk (map (resolveArg env') r.head.args)) ]
+              ) x.baseEnvs
+            ) (byPredRk.${item.rk} or [ ]);
+        };
+
+      conjunctiveClosure =
+        let
+          emptyDerived = listToAttrs (
+            map (rk: {
+              name = rk;
+              value = [ ];
+            }) (attrNames relMap)
+          );
+          derivedGroundRules = filter (x: x.rule.derivedLits != [ ]) baseFactsByRule;
+          stepState =
+            derived:
+            let
+              derivedIdx = builtins.mapAttrs (_: indexTable) derived;
+              newItems = concatMap (
+                x:
+                let
+                  r = x.rule;
+                  envs = foldl' (
+                    acc: dlit:
+                    let
+                      rk = relKey "relationalProgram" dlit.rel;
+                    in
+                    concatMap (expandFromTable derived.${rk} derivedIdx.${rk} dlit) acc
+                  ) x.baseEnvs r.derivedLits;
+                in
+                map (env: {
+                  rk = r.headRk;
+                  tuple = map (resolveArg env) r.head.args;
+                }) envs
+              ) derivedGroundRules;
+              newByRk = groupBy (it: it.rk) newItems;
+              nextDerived = builtins.mapAttrs (
+                rk: oldTuples:
+                let
+                  added = map (it: it.tuple) (newByRk.${rk} or [ ]);
+                in
+                if added == [ ] then oldTuples else prelude.unique (oldTuples ++ added)
+              ) derived;
+              changed = any (rk: length nextDerived.${rk} != length derived.${rk}) (attrNames derived);
+            in
+            {
+              derived = nextDerived;
+              done = !changed;
+            };
+          seedDerived =
+            let
+              seedRules = filter (x: x.rule.derivedLits == [ ]) baseFactsByRule;
+              seedItems = concatMap (
+                x:
+                map (env: {
+                  rk = x.rule.headRk;
+                  tuple = map (resolveArg env) x.rule.head.args;
+                }) x.baseEnvs
+              ) seedRules;
+              byRk = groupBy (it: it.rk) seedItems;
+            in
+            builtins.mapAttrs (rk: _: prelude.unique (map (it: it.tuple) (byRk.${rk} or [ ]))) emptyDerived;
+          rounds = builtins.genericClosure {
+            startSet = [
+              {
+                key = "0";
+                step = 0;
+                derived = seedDerived;
+                done = false;
+              }
+            ];
+            operator =
+              st:
+              if st.done then
+                [ ]
+              else
+                let
+                  nxt = stepState st.derived;
+                in
+                [
+                  {
+                    key = toString (st.step + 1);
+                    step = st.step + 1;
+                    inherit (nxt) derived done;
+                  }
+                ];
+          };
+          finalState = foldl' (a: b: if b.step > a.step then b else a) (head rounds) (tail rounds);
+        in
+        finalState.derived;
+    in
+    if maxDerivedPos <= 1 then
+      let
+        byRk = groupBy (it: it.rk) unaryClosure;
+      in
+      builtins.mapAttrs (rk: _: map (it: it.tuple) (byRk.${rk} or [ ])) relMap
+    else
+      conjunctiveClosure;
+
   relationalProgram =
     prelude.door
       {
@@ -212,35 +525,14 @@ let
           interpretation = args.interpretation or [ ];
           extraDeclarations = args.extraDeclarations or [ ];
 
-          _checkDomains =
-            if !isAttrs domains then
-              throw "gen-program.relationalProgram: `domains` must be an attrset"
-            else
-              all (
-                d:
-                let
-                  xs = domains.${d};
-                in
-                if !isList xs then
-                  throw "gen-program.relationalProgram: domain '${d}' must be a list of string identifiers"
-                else
-                  all (
-                    id:
-                    if isString id && id != "" then
-                      true
-                    else
-                      throw "gen-program.relationalProgram: domain '${d}' contains invalid identifier ${toJSON id}"
-                  ) xs
-              ) (attrNames domains);
-
           _checkComplete =
             if !isBool complete then
               throw "gen-program.relationalProgram: `complete` must be a boolean"
             else
               true;
-
-          factMap = builtins.seq _checkDomains (normalizeFacts domains facts);
-          relMap = builtins.seq _checkDomains (normalizeRelations domains relations);
+          _domainsOk = checkDomains domains;
+          factMap = builtins.seq _domainsOk (normalizeFacts domains facts);
+          relMap = builtins.seq _domainsOk (normalizeRelations domains relations);
 
           collisions = filter (k: factMap ? ${k}) (attrNames relMap);
           _checkNoCollisions =
@@ -251,12 +543,6 @@ let
             else
               true;
 
-          allSigs = builtins.mapAttrs (_: v: v.sig) factMap // builtins.mapAttrs (_: v: v.sig) relMap;
-          isFact = rk: factMap ? ${rk};
-          domainSets = builtins.mapAttrs (_: xs: prelude.genAttrs xs (_: true)) domains;
-
-          # Prior-freeze check: no rule or extraDeclaration may target a relation declared in `prior`
-          # (either a derived relation of `prior` or a fact relation of `prior`).
           priorRelMap =
             if prior == null then
               { }
@@ -264,104 +550,48 @@ let
               prior._relationalMeta.allRels
             else
               throw "gen-program.relationalProgram: `prior` must be `null` or a previous `relationalProgram` result";
-
+          priorTuples = if prior == null then { } else prior._relationalMeta.allTuples;
+          priorDecls = if prior == null then [ ] else prior.declarations;
+          priorDomainSets = if prior == null then { } else prior._relationalMeta.domainSets;
           priorModel = if prior == null then null else prior.model;
 
-          checkAndTypeRule =
-            rule:
-            let
-              _rShape =
-                if !isAttrs rule || !(rule ? name) || !(rule ? head) || !(rule ? pos) then
-                  throw "gen-program.relationalProgram: each rule must have `name`, `head`, `pos`"
-                else
-                  true;
-              headRk = relKey "relationalProgram" rule.head.rel;
-              _headNotFact =
-                if isFact headRk then
-                  throw "gen-program.relationalProgram: rule '${rule.name}' cannot have fact relation ${toJSON rule.head.rel} as its head"
-                else if priorRelMap ? ${headRk} then
-                  throw "gen-program.relationalProgram: rule '${rule.name}' cannot target relation ${toJSON rule.head.rel}, which is already frozen by `prior`"
-                else
-                  true;
-              checkLit =
-                posLabel: lit:
-                let
-                  rk =
-                    if isAttrs lit && lit ? rel && lit ? args then
-                      relKey "relationalProgram" lit.rel
-                    else
-                      throw "gen-program.relationalProgram: rule '${rule.name}' ${posLabel} literal must have `rel` and `args`";
-                in
-                if !(allSigs ? ${rk}) then
-                  throw "gen-program.relationalProgram: rule '${rule.name}' ${posLabel} references unknown relation ${toJSON lit.rel}"
-                else
-                  let
-                    sig = allSigs.${rk};
-                  in
-                  if !isList lit.args || length lit.args != length sig then
-                    throw "gen-program.relationalProgram: rule '${rule.name}' ${posLabel} applies ${toJSON lit.rel} to ${toString (length lit.args)} arg(s), expected arity ${toString (length sig)}"
-                  else
-                    concatMap (
-                      i:
-                      let
-                        a = elemAt lit.args i;
-                        d = elemAt sig i;
-                      in
-                      if isVar a then
-                        [
-                          {
-                            var = a.var;
-                            domain = d;
-                          }
-                        ]
-                      else if !(isAttrs a && isString (a.id or null)) then
-                        throw "gen-program.relationalProgram: rule '${rule.name}' ${posLabel} constant arg must be `{ id = <string>; }`"
-                      else if !(domainSets.${d} ? ${a.id}) then
-                        throw "gen-program.relationalProgram: rule '${rule.name}' ${posLabel} constant '${a.id}' does not belong to domain '${d}'"
-                      else
-                        [ ]
-                    ) (genList (i: i) (length sig));
-
-              posBindings = builtins.seq (_rShape && _headNotFact) (concatMap (checkLit "pos") rule.pos);
-              headBindings = checkLit "head" rule.head;
-              negBindings = concatMap (checkLit "neg") (rule.neg or [ ]);
-              allBindings = posBindings ++ headBindings ++ negBindings;
-
-              posVarSet = prelude.genAttrs (map (b: b.var) posBindings) (_: true);
-              unsafeHead = filter (b: !(posVarSet ? ${b.var})) headBindings;
-              unsafeNeg = filter (b: !(posVarSet ? ${b.var})) negBindings;
-
-              byVar = groupBy (b: b.var) allBindings;
-              varDomains = builtins.mapAttrs (
-                v: bs:
-                let
-                  ds = prelude.unique (map (b: b.domain) bs);
-                in
-                if length ds != 1 then
-                  throw "gen-program.relationalProgram: rule '${rule.name}' uses variable '${v}' across mismatched domains ${toJSON ds}"
-                else
-                  head ds
-              ) byVar;
-            in
-            if unsafeHead != [ ] then
-              throw "gen-program.relationalProgram: rule '${rule.name}' has unbound head variable(s) ${
-                toJSON (map (b: b.var) unsafeHead)
-              }"
-            else if unsafeNeg != [ ] then
-              throw "gen-program.relationalProgram: rule '${rule.name}' has unbound negated variable(s) ${
-                toJSON (map (b: b.var) unsafeNeg)
-              }"
+          priorFactRedefs = filter (k: priorRelMap ? ${k}) (attrNames factMap);
+          priorRelRedefs = filter (k: priorRelMap ? ${k}) (attrNames relMap);
+          _checkNoPriorRedef =
+            if priorFactRedefs != [ ] then
+              throw "gen-program.relationalProgram: fact relation ${
+                toJSON factMap.${head priorFactRedefs}.rel
+              } is already frozen by `prior` and cannot be re-declared or seeded"
+            else if priorRelRedefs != [ ] then
+              throw "gen-program.relationalProgram: derived relation ${
+                toJSON relMap.${head priorRelRedefs}.rel
+              } is already frozen by `prior` and cannot be re-declared"
             else
-              builtins.deepSeq (builtins.attrValues varDomains) (
-                rule
-                // {
-                  inherit varDomains headRk;
-                }
-              );
+              true;
 
-          typedRules = builtins.seq (_checkComplete && _checkNoCollisions) (map checkAndTypeRule rules);
+          allSigs =
+            builtins.mapAttrs (_: v: v.sig) priorRelMap
+            // builtins.mapAttrs (_: v: v.sig) factMap
+            // builtins.mapAttrs (_: v: v.sig) relMap;
+          frozenTableMap = priorTuples // builtins.mapAttrs (_: v: v.tuples) factMap;
+          isFrozenFact = rk: frozenTableMap ? ${rk};
+          domainSets =
+            builtins.mapAttrs (
+              d: pSet: if domains ? ${d} then pSet // prelude.genAttrs domains.${d} (_: true) else pSet
+            ) priorDomainSets
+            // builtins.mapAttrs (_: xs: prelude.genAttrs xs (_: true)) domains;
 
-          # Refuse duplicate rules (same canonical head + pos + neg).
+          typedRules = builtins.seq (_checkComplete && _checkNoCollisions && _checkNoPriorRedef) (
+            map (checkRule {
+              inherit
+                allSigs
+                isFrozenFact
+                priorRelMap
+                domainSets
+                ;
+            }) rules
+          );
+
           ruleSignatureKey =
             r:
             toJSON {
@@ -384,14 +614,12 @@ let
           dupRules = filter (k: length groupedRules.${k} > 1) (attrNames groupedRules);
           _checkNoDupRules =
             if dupRules != [ ] then
-              let
-                rs = groupedRules.${head dupRules};
-              in
-              throw "gen-program.relationalProgram: duplicate rule (${toJSON (map (r: r.name) rs)})"
+              throw "gen-program.relationalProgram: duplicate rule (${
+                toJSON (map (r: r.name) groupedRules.${head dupRules})
+              })"
             else
               true;
 
-          # Check extraDeclarations against prior frozen relations and current fact relations.
           protectedRels = priorRelMap // factMap;
           _checkExtraDecls = all (
             rawD:
@@ -413,7 +641,6 @@ let
               true
           ) extraDeclarations;
 
-          # Declared candidate metadata (distinct from pruned-for-want-of-support & declined).
           declaredCandidates = concatMap (
             r:
             prelude.optional (r.head ? label && r.head.label != null) {
@@ -424,258 +651,37 @@ let
             }
           ) typedRules;
 
-          factIndex = builtins.mapAttrs (_: v: indexTable v.tuples) factMap;
-
-          resolveArg = env: a: if isVar a then env.${a.var} else a.id;
-
-          unifyTuple =
-            lit: env: tuple:
-            foldl' (
-              acc: i:
-              if acc == null then
-                null
-              else
-                let
-                  a = elemAt lit.args i;
-                  v = elemAt tuple i;
-                in
-                if !(isVar a) then
-                  if a.id == v then acc else null
-                else if acc ? ${a.var} then
-                  if acc.${a.var} == v then acc else null
-                else
-                  acc // { ${a.var} = v; }
-            ) env (genList (i: i) (length lit.args));
-
-          expandFromTable =
-            tuples: idxList: lit: env:
-            let
-              arity = length lit.args;
-              boundCols = filter (
-                i:
-                let
-                  a = elemAt lit.args i;
-                in
-                !(isVar a) || (env ? ${a.var})
-              ) (genList (i: i) arity);
-              candLists = map (
-                col:
-                let
-                  val = resolveArg env (elemAt lit.args col);
-                in
-                (elemAt idxList col).${val} or [ ]
-              ) boundCols;
-              candidates =
-                if tuples == [ ] then
-                  [ ]
-                else if boundCols == [ ] then
-                  tuples
-                else
-                  foldl' (a: b: if length a <= length b then a else b) (head candLists) (tail candLists);
-            in
-            concatMap (
-              t:
-              let
-                env' = unifyTuple lit env t;
-              in
-              if env' == null then [ ] else [ env' ]
-            ) candidates;
-
+          factIndex = builtins.mapAttrs (_: indexTable) frozenTableMap;
           expandFactLits =
             lits: env:
             foldl' (
               envs: lit:
               let
                 rk = relKey "relationalProgram" lit.rel;
-                tuples = factMap.${rk}.tuples;
-                idxList = factIndex.${rk};
               in
-              concatMap (expandFromTable tuples idxList lit) envs
+              concatMap (expandFromTable frozenTableMap.${rk} factIndex.${rk} lit) envs
             ) [ env ] lits;
-
-          splitPos =
-            rule:
-            let
-              factLits = filter (l: isFact (relKey "relationalProgram" l.rel)) rule.pos;
-              derivedLits = filter (l: !(isFact (relKey "relationalProgram" l.rel))) rule.pos;
-            in
-            {
-              inherit factLits derivedLits;
-            };
-
-          splitRules = map (r: r // splitPos r) typedRules;
-          maxDerivedPos = foldl' (
-            m: r:
-            let
-              n = length r.derivedLits;
-            in
-            if n > m then n else m
-          ) 0 splitRules;
 
           baseFactsByRule = map (
             r:
             let
-              envs = expandFactLits r.factLits { };
+              factLits = filter (l: isFrozenFact (relKey "relationalProgram" l.rel)) r.pos;
+              derivedLits = filter (l: !(isFrozenFact (relKey "relationalProgram" l.rel))) r.pos;
             in
             {
-              rule = r;
-              baseEnvs = envs;
+              rule = r // {
+                inherit factLits derivedLits;
+              };
+              baseEnvs = expandFactLits factLits { };
             }
-          ) splitRules;
+          ) typedRules;
 
-          # Arm 1: Unary-worklist (`builtins.genericClosure`) when every rule has <= 1 derived positive literal.
-          unaryClosure =
-            let
-              seedRules = filter (x: x.rule.derivedLits == [ ]) baseFactsByRule;
-              stepRules = filter (x: length x.rule.derivedLits == 1) baseFactsByRule;
-              byPredRk = groupBy (x: relKey "relationalProgram" (head x.rule.derivedLits).rel) stepRules;
-
-              mkNode = rel: rk: tuple: {
-                key = toJSON [
-                  rk
-                  tuple
-                ];
-                inherit rel rk tuple;
-              };
-
-              seedItems = concatMap (
-                x:
-                map (
-                  env:
-                  let
-                    tuple = map (resolveArg env) x.rule.head.args;
-                  in
-                  mkNode x.rule.head.rel x.rule.headRk tuple
-                ) x.baseEnvs
-              ) seedRules;
-            in
-            builtins.genericClosure {
-              startSet = seedItems;
-              operator =
-                item:
-                let
-                  consumers = byPredRk.${item.rk} or [ ];
-                in
-                concatMap (
-                  x:
-                  let
-                    r = x.rule;
-                    dlit = head r.derivedLits;
-                  in
-                  concatMap (
-                    benv:
-                    let
-                      env' = unifyTuple dlit benv item.tuple;
-                    in
-                    if env' == null then [ ] else [ (mkNode r.head.rel r.headRk (map (resolveArg env') r.head.args)) ]
-                  ) x.baseEnvs
-                ) consumers;
-            };
-
-          # Arm 2: Conjunctive fixpoint (`builtins.genericClosure`) when any rule has >= 2 derived positive literals.
-          conjunctiveClosure =
-            let
-              emptyDerived = listToAttrs (
-                map (rk: {
-                  name = rk;
-                  value = [ ];
-                }) (attrNames relMap)
-              );
-
-              derivedGroundRules = filter (x: x.rule.derivedLits != [ ]) baseFactsByRule;
-
-              stepState =
-                derived:
-                let
-                  derivedIdx = builtins.mapAttrs (_: indexTable) derived;
-                  stepRule =
-                    x:
-                    let
-                      r = x.rule;
-                      envs = foldl' (
-                        acc: dlit:
-                        let
-                          rk = relKey "relationalProgram" dlit.rel;
-                        in
-                        concatMap (expandFromTable derived.${rk} derivedIdx.${rk} dlit) acc
-                      ) x.baseEnvs r.derivedLits;
-                    in
-                    map (env: {
-                      rk = r.headRk;
-                      tuple = map (resolveArg env) r.head.args;
-                    }) envs;
-                  newItems = concatMap stepRule derivedGroundRules;
-                  newByRk = groupBy (it: it.rk) newItems;
-                  nextDerived = builtins.mapAttrs (
-                    rk: oldTuples:
-                    let
-                      added = map (it: it.tuple) (newByRk.${rk} or [ ]);
-                    in
-                    if added == [ ] then oldTuples else prelude.unique (oldTuples ++ added)
-                  ) derived;
-                  changed = any (rk: length nextDerived.${rk} != length derived.${rk}) (attrNames derived);
-                in
-                {
-                  derived = nextDerived;
-                  done = !changed;
-                };
-
-              seedDerived =
-                let
-                  seedRules = filter (x: x.rule.derivedLits == [ ]) baseFactsByRule;
-                  seedItems = concatMap (
-                    x:
-                    map (env: {
-                      rk = x.rule.headRk;
-                      tuple = map (resolveArg env) x.rule.head.args;
-                    }) x.baseEnvs
-                  ) seedRules;
-                  byRk = groupBy (it: it.rk) seedItems;
-                in
-                builtins.mapAttrs (rk: _: prelude.unique (map (it: it.tuple) (byRk.${rk} or [ ]))) emptyDerived;
-
-              rounds = builtins.genericClosure {
-                startSet = [
-                  {
-                    key = "0";
-                    step = 0;
-                    derived = seedDerived;
-                    done = false;
-                  }
-                ];
-                operator =
-                  st:
-                  if st.done then
-                    [ ]
-                  else
-                    let
-                      nxt = stepState st.derived;
-                    in
-                    [
-                      {
-                        key = toString (st.step + 1);
-                        step = st.step + 1;
-                        inherit (nxt) derived done;
-                      }
-                    ];
-              };
-              finalState = foldl' (a: b: if b.step > a.step then b else a) (head rounds) (tail rounds);
-            in
-            finalState.derived;
-
-          derivedTuples =
-            if maxDerivedPos <= 1 then
-              let
-                byRk = groupBy (it: it.rk) unaryClosure;
-              in
-              builtins.mapAttrs (rk: _: map (it: it.tuple) (byRk.${rk} or [ ])) relMap
-            else
-              conjunctiveClosure;
-
+          derivedTuples = computeClosure {
+            inherit relMap baseFactsByRule;
+          };
           derivedIndex = builtins.mapAttrs (_: indexTable) derivedTuples;
 
-          # Emit ground `gen-program.declaration` records for every supported rule instance.
-          groundRule =
+          derivedDecls = concatMap (
             x:
             let
               r = x.rule;
@@ -691,24 +697,21 @@ let
               env:
               let
                 headIds = map (resolveArg env) r.head.args;
-                headAtom = atomOf r.head.rel headIds;
-                posAtoms = map (l: atomOf l.rel (map (resolveArg env) l.args)) r.pos;
-                negAtoms = map (l: atomOf l.rel (map (resolveArg env) l.args)) (r.neg or [ ]);
-                allRelata = prelude.unique (
+              in
+              {
+                head = atomOf r.head.rel headIds;
+                pos = map (l: atomOf l.rel (map (resolveArg env) l.args)) r.pos;
+                neg = map (l: atomOf l.rel (map (resolveArg env) l.args)) (r.neg or [ ]);
+                relata = prelude.unique (
                   headIds
                   ++ concatMap (l: map (resolveArg env) l.args) r.pos
                   ++ concatMap (l: map (resolveArg env) l.args) (r.neg or [ ])
                 );
-              in
-              {
-                head = headAtom;
-                pos = posAtoms;
-                neg = negAtoms;
-                relata = allRelata;
                 label = r.head.label or null;
                 promote = r.head.promote or null;
               }
-            ) envs;
+            ) envs
+          ) baseFactsByRule;
 
           factDecls = concatMap (
             rk:
@@ -721,14 +724,12 @@ let
             }) f.tuples
           ) (attrNames factMap);
 
-          derivedDecls = concatMap groundRule baseFactsByRule;
-          allDecls = factDecls ++ derivedDecls ++ extraDeclarations;
-
+          allDecls = priorDecls ++ factDecls ++ derivedDecls ++ extraDeclarations;
           frozenIds = prelude.unique (
-            concatMap (d: domains.${d}) (attrNames domains)
+            concatMap (d: attrNames domainSets.${d}) (attrNames domainSets)
             ++ concatMap (
               d: if d.promote or null == null then d.relata else builtins.attrValues d.relata
-            ) extraDeclarations
+            ) allDecls
           );
 
           prog = builtins.seq (_checkNoDupRules && _checkExtraDecls) (rulesLib.program frozenIds allDecls);
@@ -746,12 +747,12 @@ let
           atom = atomOf;
           _relationalMeta = {
             allRels = factMap // relMap // priorRelMap;
+            allTuples = frozenTableMap // derivedTuples;
             inherit domainSets;
           };
         }
       );
 
-  # 3-valued relational aggregate (`count`, `sum`, `min`, `max`) + data-only comparison.
   dedupTuples =
     tuples:
     let
@@ -765,8 +766,12 @@ let
           }'"
         else
           let
+            hasAtom = t ? atom;
+            hasRelArgs = t ? rel || t ? args;
             atom =
-              if t ? atom && isString t.atom then
+              if hasAtom && hasRelArgs then
+                throw "gen-program.aggregate: tuple (${toJSON t.group}, ${toJSON t.member}) must specify either `atom` or `{ rel; args; }`, not both"
+              else if hasAtom && isString t.atom then
                 t.atom
               else if t ? rel && t ? args && isList t.args then
                 atomOf t.rel t.args
@@ -790,7 +795,7 @@ let
       let
         xs = grouped.${k};
         first = (head xs).tuple;
-        conflict = builtins.any (x: x.tuple.atom != first.atom || x.tuple.value != first.value) (tail xs);
+        conflict = any (x: x.tuple.atom != first.atom || x.tuple.value != first.value) (tail xs);
       in
       if conflict then throw "gen-program.aggregate: conflicting duplicate tuple for key ${k}" else first
     ) (attrNames grouped);
@@ -898,28 +903,122 @@ let
         else
           "undefined";
     in
-    builtins.seq _shape (
-      builtins.seq boundVal (
-        if aggRecord.status == "withheld" then
-          "withheld"
-        else if aggRecord.status == "exact" then
-          let
-            exactVal = aggRecord.${comparison.measure};
-          in
-          if exactVal == null then
-            "false"
-          else if cmp comparison.op exactVal boundVal then
-            "true"
-          else
-            "false"
-        else if comparison.measure == "count" then
-          fromInterval aggRecord.countBounds.min aggRecord.countBounds.max
-        else if comparison.measure == "sum" then
-          fromInterval aggRecord.sumBounds.min aggRecord.sumBounds.max
+    builtins.seq (_shape && builtins.seq boundVal true) (
+      if aggRecord.status == "withheld" then
+        "withheld"
+      else if aggRecord.status == "exact" then
+        let
+          exactVal = aggRecord.${comparison.measure};
+        in
+        if exactVal == null then
+          "false"
+        else if cmp comparison.op exactVal boundVal then
+          "true"
         else
-          "undefined"
-      )
+          "false"
+      else if comparison.measure == "count" then
+        fromInterval aggRecord.countBounds.min aggRecord.countBounds.max
+      else if comparison.measure == "sum" then
+        fromInterval aggRecord.sumBounds.min aggRecord.sumBounds.max
+      else
+        "undefined"
     );
+
+  foldGroup =
+    {
+      model,
+      withheldSet,
+      byGroup,
+      comparison,
+    }:
+    g:
+    let
+      members = byGroup.${g} or [ ];
+      classified = map (
+        t:
+        let
+          r = model.resolve t.atom;
+          isW = withheldSet ? ${t.atom};
+          state =
+            if isW || (!model.complete && r.flag == "P" && isW) then
+              "withheld"
+            else if r.flag == "U" then
+              "undefined"
+            else if r.flag == "T" && r.included then
+              "true"
+            else if r.flag == "P" && !isW && r.included then
+              "true"
+            else
+              "false";
+        in
+        t // { inherit state; }
+      ) members;
+
+      defTrue = filter (c: c.state == "true") classified;
+      undefs = filter (c: c.state == "undefined") classified;
+      withhelds = filter (c: c.state == "withheld") classified;
+      uncertain = undefs ++ withhelds;
+
+      sumOf = xs: foldl' (acc: x: acc + x.value) 0 xs;
+      minOf =
+        xs:
+        if xs == [ ] then
+          null
+        else
+          foldl' (acc: x: if x.value < acc then x.value else acc) (head xs).value (tail xs);
+      maxOf =
+        xs:
+        if xs == [ ] then
+          null
+        else
+          foldl' (acc: x: if x.value > acc then x.value else acc) (head xs).value (tail xs);
+
+      status =
+        if !model.complete || withhelds != [ ] then
+          "withheld"
+        else if undefs != [ ] then
+          "undefined"
+        else
+          "exact";
+
+      defSum = sumOf defTrue;
+      posUncertainSum = sumOf (filter (c: c.value > 0) uncertain);
+      negUncertainSum = sumOf (filter (c: c.value < 0) uncertain);
+      exactCount = length defTrue;
+
+      baseRec = {
+        group = g;
+        inherit status;
+        empty = status == "exact" && exactCount == 0;
+        count = if status == "exact" then exactCount else null;
+        sum = if status == "exact" then defSum else null;
+        min = if status == "exact" then minOf defTrue else null;
+        max = if status == "exact" then maxOf defTrue else null;
+        countBounds =
+          if status == "withheld" then
+            null
+          else
+            {
+              min = exactCount;
+              max = exactCount + length uncertain;
+            };
+        sumBounds =
+          if status == "withheld" then
+            null
+          else
+            {
+              min = defSum + negUncertainSum;
+              max = defSum + posUncertainSum;
+              monotone = all (c: c.value >= 0) members;
+            };
+        undefinedMembers = map (c: c.member) undefs;
+        withheldMembers = map (c: c.member) withhelds;
+      };
+    in
+    if comparison == null then
+      baseRec
+    else
+      baseRec // { decision = evalComparison comparison g baseRec; };
 
   aggregate =
     prelude.door
@@ -955,10 +1054,7 @@ let
               source.model
             else
               throw "gen-program.aggregate: missing `model` (or `source`)";
-          inherit (args)
-            groups
-            tuples
-            ;
+          inherit (args) groups tuples;
           comparison = args.comparison or null;
           _checkGroups =
             if !isList groups || !all isString groups then
@@ -992,33 +1088,19 @@ let
                   in
                   isString id && (meta.domainSets.${d} ? ${id})
                 ) (genList (i: i) (length sig));
-          isKnownAtom =
-            t:
-            if programAtomSet ? ${t.atom} then
-              true
-            else if t ? rel && t ? args then
-              isDeclaredRelTuple t.rel t.args
-            else if meta != null then
-              let
-                parsed = builtins.tryEval (builtins.fromJSON t.atom);
-              in
-              if !parsed.success || !isList parsed.value || parsed.value == [ ] then
-                false
-              else
-                let
-                  rk = head parsed.value;
-                  ids = tail parsed.value;
-                in
-                isString rk && (meta.allRels ? ${rk}) && isDeclaredRelTuple meta.allRels.${rk}.rel ids
-            else
-              false;
           uniqueTuples = dedupTuples tuples;
-
           _checkTuples = all (
             t:
             if !(groupSet ? ${t.group}) then
               throw "gen-program.aggregate: tuple (${toJSON t.group}, ${toJSON t.member}) references undeclared group '${t.group}'"
-            else if !(isKnownAtom t) then
+            else if
+              !(
+                if t ? rel then
+                  if meta != null then isDeclaredRelTuple t.rel t.args else programAtomSet ? ${t.atom}
+                else
+                  programAtomSet ? ${t.atom}
+              )
+            then
               throw "gen-program.aggregate: tuple (${toJSON t.group}, ${toJSON t.member}) references unknown atom '${t.atom}'"
             else
               true
@@ -1026,103 +1108,19 @@ let
 
           withheldSet = prelude.genAttrs model.withheldAtoms (_: true);
           byGroup = groupBy (t: t.group) uniqueTuples;
-
-          foldGroup =
-            g:
-            let
-              members = byGroup.${g} or [ ];
-              classified = map (
-                t:
-                let
-                  r = model.resolve t.atom;
-                  isW = withheldSet ? ${t.atom};
-                  state =
-                    if isW || (!model.complete && r.flag == "P" && isW) then
-                      "withheld"
-                    else if r.flag == "U" then
-                      "undefined"
-                    else if r.flag == "T" && r.included then
-                      "true"
-                    else if r.flag == "P" && !isW && r.included then
-                      "true"
-                    else
-                      "false";
-                in
-                t // { inherit state; }
-              ) members;
-
-              defTrue = filter (c: c.state == "true") classified;
-              undefs = filter (c: c.state == "undefined") classified;
-              withhelds = filter (c: c.state == "withheld") classified;
-              uncertain = undefs ++ withhelds;
-
-              sumOf = xs: foldl' (acc: x: acc + x.value) 0 xs;
-              minOf =
-                xs:
-                if xs == [ ] then
-                  null
-                else
-                  foldl' (acc: x: if x.value < acc then x.value else acc) (head xs).value (tail xs);
-              maxOf =
-                xs:
-                if xs == [ ] then
-                  null
-                else
-                  foldl' (acc: x: if x.value > acc then x.value else acc) (head xs).value (tail xs);
-
-              status =
-                if !model.complete || withhelds != [ ] then
-                  "withheld"
-                else if undefs != [ ] then
-                  "undefined"
-                else
-                  "exact";
-
-              defSum = sumOf defTrue;
-              posUncertainSum = sumOf (filter (c: c.value > 0) uncertain);
-              negUncertainSum = sumOf (filter (c: c.value < 0) uncertain);
-              allNonNegative = all (c: c.value >= 0) members;
-              exactCount = length defTrue;
-
-              baseRec = {
-                group = g;
-                inherit status;
-                empty = status == "exact" && exactCount == 0;
-                count = if status == "exact" then exactCount else null;
-                sum = if status == "exact" then defSum else null;
-                min = if status == "exact" then minOf defTrue else null;
-                max = if status == "exact" then maxOf defTrue else null;
-                countBounds =
-                  if status == "withheld" then
-                    null
-                  else
-                    {
-                      min = exactCount;
-                      max = exactCount + length uncertain;
-                    };
-                sumBounds =
-                  if status == "withheld" then
-                    null
-                  else
-                    {
-                      min = defSum + negUncertainSum;
-                      max = defSum + posUncertainSum;
-                      monotone = allNonNegative;
-                    };
-                undefinedMembers = map (c: c.member) undefs;
-                withheldMembers = map (c: c.member) withhelds;
-              };
-            in
-            if comparison == null then
-              baseRec
-            else
-              baseRec // { decision = evalComparison comparison g baseRec; };
         in
         builtins.seq _checkTuples (
           listToAttrs (
             map (g: {
               name = g;
-              value = foldGroup g;
+              value = foldGroup {
+                inherit
+                  model
+                  withheldSet
+                  byGroup
+                  comparison
+                  ;
+              } g;
             }) groups
           )
         )

@@ -130,6 +130,241 @@ let
       done = genProgram.instanceDeclarations (names first) [ ];
     in
     builtins.deepSeq (map (d: d.head) done.declarations) (builtins.length done.declarations);
+
+  relOneJoin =
+    let
+      ids = builtins.genList (i: "s" + toString i) size;
+      res = genProgram.relationalProgram {
+        domains = {
+          s = ids;
+        };
+        facts = {
+          a = {
+            signature = [ "s" ];
+            tuples = map (id: [ id ]) ids;
+          };
+          b = {
+            signature = [ "s" ];
+            tuples = map (id: [ id ]) ids;
+          };
+        };
+        relations = {
+          j = [ "s" ];
+        };
+        rules = [
+          {
+            name = "j";
+            head = {
+              rel = "j";
+              args = [ { var = "x"; } ];
+            };
+            pos = [
+              {
+                rel = "a";
+                args = [ { var = "x"; } ];
+              }
+              {
+                rel = "b";
+                args = [ { var = "x"; } ];
+              }
+            ];
+          }
+        ];
+        complete = true;
+        prior = null;
+      };
+    in
+    builtins.deepSeq (map (d: d.head) res.declarations) (builtins.length res.declarations);
+
+  relTwoJoins =
+    let
+      ids = builtins.genList (i: "s" + toString i) size;
+      edges = builtins.genList (i: [
+        (builtins.elemAt ids i)
+        (builtins.elemAt ids (builtins.bitAnd (i + 1) (size - 1)))
+      ]) size;
+      res = genProgram.relationalProgram {
+        domains = {
+          s = ids;
+        };
+        facts = {
+          a = {
+            signature = [ "s" ];
+            tuples = map (id: [ id ]) ids;
+          };
+          ref = {
+            signature = [
+              "s"
+              "s"
+            ];
+            tuples = edges;
+          };
+          b = {
+            signature = [ "s" ];
+            tuples = map (id: [ id ]) ids;
+          };
+        };
+        relations = {
+          j2 = [
+            "s"
+            "s"
+          ];
+        };
+        rules = [
+          {
+            name = "j2";
+            head = {
+              rel = "j2";
+              args = [
+                { var = "x"; }
+                { var = "y"; }
+              ];
+            };
+            pos = [
+              {
+                rel = "a";
+                args = [ { var = "x"; } ];
+              }
+              {
+                rel = "ref";
+                args = [
+                  { var = "x"; }
+                  { var = "y"; }
+                ];
+              }
+              {
+                rel = "b";
+                args = [ { var = "y"; } ];
+              }
+            ];
+          }
+        ];
+        complete = true;
+        prior = null;
+      };
+    in
+    builtins.deepSeq (map (d: d.head) res.declarations) (builtins.length res.declarations);
+
+  relChain =
+    let
+      ids = builtins.genList (i: "s" + toString i) size;
+      edges = builtins.genList (i: [
+        (builtins.elemAt ids i)
+        (builtins.elemAt ids (i + 1))
+      ]) (size - 1);
+      res = genProgram.relationalProgram {
+        domains = {
+          s = ids;
+        };
+        facts = {
+          seed = {
+            signature = [ "s" ];
+            tuples = [ [ "s0" ] ];
+          };
+          edge = {
+            signature = [
+              "s"
+              "s"
+            ];
+            tuples = edges;
+          };
+        };
+        relations = {
+          reach = [ "s" ];
+        };
+        rules = [
+          {
+            name = "base";
+            head = {
+              rel = "reach";
+              args = [ { var = "x"; } ];
+            };
+            pos = [
+              {
+                rel = "seed";
+                args = [ { var = "x"; } ];
+              }
+            ];
+          }
+          {
+            name = "step";
+            head = {
+              rel = "reach";
+              args = [ { var = "y"; } ];
+            };
+            pos = [
+              {
+                rel = "reach";
+                args = [ { var = "x"; } ];
+              }
+              {
+                rel = "edge";
+                args = [
+                  { var = "x"; }
+                  { var = "y"; }
+                ];
+              }
+            ];
+          }
+        ];
+        complete = true;
+        prior = null;
+      };
+    in
+    builtins.deepSeq (map (d: d.head) res.declarations) (builtins.length res.declarations);
+
+  aggOneGroup =
+    let
+      ids = builtins.genList (i: "s" + toString i) size;
+      res = genProgram.relationalProgram {
+        domains = {
+          s = ids;
+        };
+        facts = {
+          active = {
+            signature = [ "s" ];
+            tuples = map (id: [ id ]) ids;
+          };
+        };
+        relations = {
+          q = [ "s" ];
+        };
+        rules = [
+          {
+            name = "q";
+            head = {
+              rel = "q";
+              args = [ { var = "x"; } ];
+            };
+            pos = [
+              {
+                rel = "active";
+                args = [ { var = "x"; } ];
+              }
+            ];
+          }
+        ];
+        complete = true;
+        prior = null;
+      };
+      agg = genProgram.aggregate {
+        source = res;
+        groups = [ "g" ];
+        tuples = map (id: {
+          group = "g";
+          member = id;
+          rel = "q";
+          args = [ id ];
+          value = 1;
+        }) ids;
+        comparison = {
+          measure = "sum";
+          op = ">=";
+          bound = size;
+        };
+      };
+    in
+    builtins.deepSeq agg agg.g.count;
 in
 {
   # "2 1": told 2, once.
@@ -138,5 +373,9 @@ in
   names-given = namesGiven;
   # `false`: the body is admitted, not refused.
   body-admitted = admitted;
+  rel-one-join = relOneJoin;
+  rel-two-joins = relTwoJoins;
+  rel-chain = relChain;
+  agg-one-group = aggOneGroup;
 }
 .${arm}

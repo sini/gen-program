@@ -662,6 +662,61 @@ sizes. Together with the 256-contested / 2-negated measurement above, that is Co
 restriction plus reduct-based guessing working: the budget prices only the negated contested corner,
 not the settled bulk or its unnegated contested followers.
 
+## Finite relational programs and aggregates
+
+`relationalProgram` grounds finite-domain relational rules via `builtins.genericClosure` (using a
+unary worklist when each rule has at most one derived positive literal, and a round-by-round
+conjunctive fixpoint otherwise, with no depth cap) and solves the resulting program through
+`program` and `model`. `aggregate` reads a solved `relationalProgram` (or `{ program; model; }`)
+to compute 3-valued `count`, `sum`, `min`, and `max` with conservative bounds and an optional
+data-only comparison. Neither owns a pass driver: who drives passes is `gen-scope` or the caller.
+
+```nix
+let
+  s1 = genProgram.relationalProgram {
+    domains = { s = [ "s0" "s1" ]; };
+    facts = { active = { signature = [ "s" ]; tuples = [ [ "s0" ] ]; }; };
+    relations = { q = [ "s" ]; };
+    rules = [
+      {
+        name = "q";
+        head = { rel = "q"; args = [ { var = "x"; } ]; };
+        pos = [ { rel = "active"; args = [ { var = "x"; } ]; } ];
+      }
+    ];
+    complete = true;
+    prior = null;
+  };
+  agg = genProgram.aggregate {
+    source = s1;
+    groups = [ "g" ];
+    tuples = [
+      { group = "g"; member = "s0"; rel = "q"; args = [ "s0" ]; value = 2; }
+      { group = "g"; member = "s1"; rel = "q"; args = [ "s1" ]; value = 3; }
+    ];
+    comparison = { measure = "sum"; op = ">"; bound = 1; };
+  };
+in
+agg.g # { group = "g"; status = "exact"; count = 1; sum = 2; min = 2; max = 2; decision = "true"; ... }
+```
+
+- **Declared relations**: `facts` (given tables, keyed by string or opaque tagged attrset, never
+  parsed) and `relations` (derived relation signatures over `domains`).
+- **Groups and comparisons**: `aggregate` evaluates over an explicit finite `groups` list and
+  evaluates `comparison = { measure = "count"|"sum"|"min"|"max"; op = "<"|"<="|">"|">="|"=="|"!="; bound; }`
+  purely as data (where `bound` is an integer or an attrset mapping each group name to an integer).
+- **What `undefined` means**: in `relationalProgram`, an atom whose well-founded verdict is
+  `"undefined"` (`flag = "U"`); in `aggregate`, a group whose `status` is `"undefined"` (some
+  member atom is `"undefined"`), or whose `decision` straddles `bound` across `countBounds` /
+  `sumBounds` (or `min` / `max` under uncertainty).
+- **What is refused** (catchably, by name): unknown domains or domain elements; colliding fact and
+  derived relations; rules targeting fact or `prior`-frozen relations; re-declaring `prior`
+  relations in `facts` or `relations`; unknown relations or wrong arities; constants outside their
+  domain; unbound head or negated variables; variables across mismatched domains; duplicate rules;
+  `extraDeclarations` targeting frozen or fact relations; undeclared groups; unknown atoms or
+  ambiguous tuples carrying both `atom` and `{ rel; args; }`; non-integer tuple weights; conflicting
+  duplicate `(group, member)` tuples; and missing or non-integer group bounds.
+
 ## What it does not do, and does not claim
 
 - **It owns no driver.** `stratify` is the ABW completeness driver and is already instantiated;
