@@ -703,7 +703,7 @@ agg.groups.g # { group = "g"; status = "exact"; count = 1; sum = 2; min = 2; max
   opaque tagged attrset, never parsed) accept `undefined` tuples alongside `tuples` (`true`), and
   `prior` hands them on so later passes preserve undecided facts without `interpretation`. `relations`
   declares derived relation signatures over `domains`.
-- **Groups, comparisons, and `.facts`**: `aggregate` returns `{ groups; facts ?; }`, evaluating
+- **Groups, comparisons, and `.facts`**: `aggregate` returns `{ groups; facts; }`, evaluating
   over an explicit finite `groups` list and `comparison = { measure = "count"|"sum"|"min"|"max"; op = "<"|"<="|">"|">="|"=="|"!="; bound; }`
   purely as data (where `bound` is an integer or an attrset mapping each group name to an integer).
   `agg.facts <domain>` returns `{ signature = [ <domain> ]; tuples; undefined; }` for feeding a
@@ -718,11 +718,14 @@ agg.groups.g # { group = "g"; status = "exact"; count = 1; sum = 2; min = 2; max
   relations or wrong arities; constants outside their domain; unbound head or negated variables;
   variables across mismatched domains; duplicate rules; `extraDeclarations` targeting frozen or
   fact relations or carrying wrong arity / out-of-domain args; unresolved relata in
-  `extraDeclarations`; string-encoded `atom` / `head` / literal strings for declared relations (use
-  `{ rel; args; }`); undeclared groups; unknown atoms or ambiguous tuples carrying both `atom` and
-  `{ rel; args; }`; one atom under multiple member names in a group; non-integer tuple weights;
-  conflicting duplicate `(group, member)` tuples; missing or non-integer group bounds; and
-  `.facts` while any group decision is `"withheld"`.
+  `extraDeclarations`; undeclared strings or wrong arities passed to `.atom`, `head`, literals, or
+  `tuples` (use `{ rel; args; }` for declared relations); undeclared groups; unknown atoms or
+  ambiguous tuples carrying both `atom` and `{ rel; args; }`; one atom under multiple member names
+  in a group; non-integer tuple weights; conflicting duplicate `(group, member)` tuples; missing
+  or non-integer group bounds; unknown door arguments; and `.facts` while any group decision is
+  `"withheld"`.
+- **Public reading**: `relationalProgram` exposes lazy `{ domains; signatures; interpretation; }`
+  beside `{ program; model; declarations; declaredCandidates; atom; }`.
 - **Scaling note**: grounding is linear in thunks; one verdict over a relation with two derived
   literals is still quadratic in `gen-scope`'s own rounds, and so is a chain with one such
   unrelated rule beside it.

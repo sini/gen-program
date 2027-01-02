@@ -151,6 +151,7 @@ let
       };
     };
     relationalProgram = {
+      open = false;
       required = [
         "domains"
         "relations"
@@ -172,6 +173,7 @@ let
       };
     };
     aggregate = {
+      open = false;
       required = [
         "source"
         "groups"
@@ -327,7 +329,7 @@ in
     # G2: R5's price — an extra field is admitted, and the answer is unchanged.
     test-an-extra-field-is-admitted = {
       expr = perRecord (n: r: answers (genProgram.${n} (r.good // { ${stranger} = 1; })));
-      expected = perRecord (_: _: true);
+      expected = perRecord (_: r: r.open or true);
     };
     # D3.
     test-each-record-door-publishes-its-contract = {
@@ -341,7 +343,7 @@ in
         _: r: {
           inherit (r) required;
           optional = r.optional or [ ];
-          open = true;
+          open = r.open or true;
           args = builtins.listToAttrs (
             map (f: prelude.nameValuePair f false) r.required
             ++ map (f: prelude.nameValuePair f true) (r.optional or [ ])

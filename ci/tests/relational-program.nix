@@ -234,18 +234,20 @@ let
     ) 1 == 1;
   r3Ids = r3Domains.s;
   r3Atoms =
-    map (i: pq.atom "p" [ i ]) r3Ids
-    ++ map (i: pq.atom "q" [ i ]) r3Ids
+    map (i: rawAtom "p" [ i ]) r3Ids
+    ++ map (i: rawAtom "q" [ i ]) r3Ids
     ++ builtins.concatMap (
       i:
       map (
         j:
-        pq.atom "r" [
+        rawAtom "r" [
           i
           j
         ]
       ) r3Ids
     ) r3Ids;
+
+  rawAtom = rel: ids: builtins.toJSON ([ ("s:" + rel) ] ++ ids);
 
   # Full Cartesian reference grounding for `r3Domains` (independent oracle for `N_sweep`)
   fullGround =
@@ -278,9 +280,9 @@ let
           else
             [
               {
-                head = pq.atom r.head.rel (map (a: env.${a.var}) r.head.args);
-                pos = map (l: pq.atom l.rel (map (a: env.${a.var}) l.args)) r.pos;
-                neg = map (l: pq.atom l.rel (map (a: env.${a.var}) l.args)) (r.neg or [ ]);
+                head = rawAtom r.head.rel (map (a: env.${a.var}) r.head.args);
+                pos = map (l: rawAtom l.rel (map (a: env.${a.var}) l.args)) r.pos;
+                neg = map (l: rawAtom l.rel (map (a: env.${a.var}) l.args)) (r.neg or [ ]);
                 relata = prelude.unique (map (v: env.${v}) (varsOf r));
               }
             ]
@@ -288,7 +290,7 @@ let
       factDecls = builtins.concatMap (
         rel:
         map (t: {
-          head = pq.atom rel t;
+          head = rawAtom rel t;
           relata = prelude.unique t;
         }) r3Facts.${rel}.tuples
       ) (builtins.attrNames r3Facts);
@@ -1127,9 +1129,9 @@ in
           ];
           hasBit = n: i: builtins.bitAnd (n / (builtins.elemAt bits6 i)) 1 == 1;
           gAtoms =
-            map (i: pq.atom "over" [ i ]) gIds
-            ++ map (i: pq.atom "reject" [ i ]) gIds
-            ++ map (i: pq.atom "alt" [ i ]) gIds;
+            map (i: rawAtom "over" [ i ]) gIds
+            ++ map (i: rawAtom "reject" [ i ]) gIds
+            ++ map (i: rawAtom "alt" [ i ]) gIds;
           interp = [
             {
               rel = "over";
@@ -1143,7 +1145,7 @@ in
             }
           ];
           interpAtoms = map (it: {
-            atom = pq.atom it.rel it.args;
+            atom = rawAtom it.rel it.args;
             inherit (it) verdict;
           }) interp;
           allSubsets = builtins.genList (n: n) 64;
@@ -1186,7 +1188,7 @@ in
                   true;
               fullDecls =
                 map (t: {
-                  head = pq.atom "edge" t;
+                  head = rawAtom "edge" t;
                   relata = prelude.unique t;
                 }) gFacts.edge.tuples
                 ++ builtins.concatMap (
@@ -1198,9 +1200,9 @@ in
                     else
                       [
                         {
-                          head = pq.atom r.head.rel (map (a: env.${a.var}) r.head.args);
-                          pos = map (l: pq.atom l.rel (map (a: env.${a.var}) l.args)) r.pos;
-                          neg = map (l: pq.atom l.rel (map (a: env.${a.var}) l.args)) (r.neg or [ ]);
+                          head = rawAtom r.head.rel (map (a: env.${a.var}) r.head.args);
+                          pos = map (l: rawAtom l.rel (map (a: env.${a.var}) l.args)) r.pos;
+                          neg = map (l: rawAtom l.rel (map (a: env.${a.var}) l.args)) (r.neg or [ ]);
                           relata = map (a: env.${a.var}) r.head.args;
                         }
                       ]
@@ -2112,6 +2114,298 @@ in
         in
         tv r.model "alarm";
       expected = "F";
+    };
+
+    test-atom-refuses-misspelt-relation = {
+      expr =
+        let
+          r = genProgram.relationalProgram (
+            base
+            // {
+              relations = {
+                p = [ "s" ];
+              };
+              rules = [
+                {
+                  name = "p0";
+                  head = L "p" [ "x" ];
+                  pos = [ (L "onlyS0" [ "x" ]) ];
+                }
+              ];
+            }
+          );
+        in
+        refused (r.atom "violatoin" [ "s0" ]);
+      expected = true;
+    };
+
+    test-atom-refuses-wrong-arity = {
+      expr =
+        let
+          r = genProgram.relationalProgram (
+            base
+            // {
+              relations = {
+                p = [ "s" ];
+              };
+              rules = [
+                {
+                  name = "p0";
+                  head = L "p" [ "x" ];
+                  pos = [ (L "onlyS0" [ "x" ]) ];
+                }
+              ];
+            }
+          );
+        in
+        refused (
+          r.atom "p" [
+            "s0"
+            "s1"
+          ]
+        );
+      expected = true;
+    };
+
+    test-door-refuses-unknown-arg = {
+      expr =
+        refused (
+          genProgram.relationalProgram (
+            base
+            // {
+              interpretaton = [ ];
+              relations = {
+                p = [ "s" ];
+              };
+              rules = [
+                {
+                  name = "p0";
+                  head = L "p" [ "x" ];
+                  pos = [ (L "onlyS0" [ "x" ]) ];
+                }
+              ];
+            }
+          )
+        )
+        && refused (
+          let
+            r = genProgram.relationalProgram (
+              base
+              // {
+                relations = {
+                  p = [ "s" ];
+                };
+                rules = [
+                  {
+                    name = "p0";
+                    head = L "p" [ "x" ];
+                    pos = [ (L "onlyS0" [ "x" ]) ];
+                  }
+                ];
+              }
+            );
+          in
+          genProgram.aggregate {
+            source = r;
+            groups = [ "g" ];
+            tuples = [ ];
+            comparision = {
+              measure = "count";
+              op = ">=";
+              bound = 0;
+            };
+          }
+        );
+      expected = true;
+    };
+
+    test-empty-min-max-false-every-comparison = {
+      expr =
+        let
+          r = genProgram.relationalProgram (
+            base
+            // {
+              relations = {
+                p = [ "s" ];
+              };
+              rules = [
+                {
+                  name = "p0";
+                  head = L "p" [ "x" ];
+                  pos = [ (L "onlyS0" [ "x" ]) ];
+                }
+              ];
+            }
+          );
+          ops = [
+            "<"
+            "<="
+            ">"
+            ">="
+            "=="
+            "!="
+          ];
+          evalOp =
+            measure: op:
+            (genProgram.aggregate {
+              source = r;
+              groups = [ "g" ];
+              tuples = [ ];
+              comparison = {
+                inherit measure op;
+                bound = 0;
+              };
+            }).groups.g.decision;
+        in
+        {
+          min = map (evalOp "min") ops;
+          max = map (evalOp "max") ops;
+        };
+      expected = {
+        min = [
+          "false"
+          "false"
+          "false"
+          "false"
+          "false"
+          "false"
+        ];
+        max = [
+          "false"
+          "false"
+          "false"
+          "false"
+          "false"
+          "false"
+        ];
+      };
+    };
+
+    test-atom-refuses-unregistered-entity-and-keeps-ungrounded-false = {
+      expr =
+        let
+          r = genProgram.relationalProgram (
+            base
+            // {
+              relations = {
+                p = [ "s" ];
+              };
+              rules = [
+                {
+                  name = "p0";
+                  head = L "p" [ "x" ];
+                  pos = [ (L "onlyS0" [ "x" ]) ];
+                }
+              ];
+            }
+          );
+        in
+        {
+          unregistered = refused (r.atom "p" [ "ghost" ]);
+          ungrounded = tv r.model (r.atom "p" [ "s1" ]);
+        };
+      expected = {
+        unregistered = true;
+        ungrounded = "F";
+      };
+    };
+
+    test-unmade-rule-instance-not-declined = {
+      expr =
+        let
+          r = genProgram.relationalProgram (
+            base
+            // {
+              facts = base.facts // {
+                allS = {
+                  signature = [ "s" ];
+                  tuples = [
+                    [ "s0" ]
+                    [ "s1" ]
+                  ];
+                };
+              };
+              relations = {
+                p = [ "s" ];
+                e = [
+                  "s"
+                  "s"
+                ];
+              };
+              rules = [
+                {
+                  name = "p0";
+                  head = L "p" [ "x" ];
+                  pos = [ (L "onlyS0" [ "x" ]) ];
+                }
+                {
+                  name = "e";
+                  head =
+                    (L "e" [
+                      "x"
+                      "y"
+                    ])
+                    // {
+                      label = "e";
+                    };
+                  pos = [
+                    (L "p" [ "x" ])
+                    (L "allS" [ "y" ])
+                  ];
+                }
+              ];
+            }
+          );
+          edges = genProgram.ruleEdges r.model r.declarations;
+        in
+        {
+          reached = map (x: "${x.from}>${x.to}") edges.reached;
+          declined = map (x: "${x.from}>${x.to}") edges.declined;
+        };
+      expected = {
+        reached = [
+          "s0>s0"
+          "s0>s1"
+        ];
+        declined = [ ];
+      };
+    };
+
+    test-public-domains-signatures-interpretation = {
+      expr =
+        let
+          r = genProgram.relationalProgram (
+            base
+            // {
+              relations = {
+                p = [ "s" ];
+              };
+              rules = [
+                {
+                  name = "p0";
+                  head = L "p" [ "x" ];
+                  pos = [ (L "onlyS0" [ "x" ]) ];
+                }
+              ];
+            }
+          );
+        in
+        {
+          inherit (r) domains signatures interpretation;
+        };
+      expected = {
+        domains = {
+          s = [
+            "s0"
+            "s1"
+          ];
+        };
+        signatures = {
+          onlyS0 = [ "s" ];
+          p = [ "s" ];
+        };
+        interpretation = [ ];
+      };
     };
   };
 }

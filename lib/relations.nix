@@ -4,7 +4,7 @@
 #   - Only plain data crosses this boundary (no schemas, no registries, no selectors, no closures).
 #   - Relations are opaque keys (strings for derived relations, or structured attrsets/strings for
 #     given fact relations); nothing parses a relation name out of a string.
-#   - Uses `builtins.genericClosure` (`unary-worklist` and `conjunctive-fixpoint`) with zero depth cap.
+#   - Uses `builtins.genericClosure` (one semi-naive fixpoint) with zero depth cap.
 #   - Reuses `gen-program`'s `declarationRecord`, `program`, and `model` (including `prior` and
 #     `complete`), never bypassing `gen-program`'s doors or inventing a second solver.
 {
@@ -703,7 +703,7 @@ let
           "interpretation"
           "extraDeclarations"
         ];
-        open = true;
+        open = false;
       }
       (
         args:
@@ -776,10 +776,10 @@ let
           frozenTableMap = priorTuples // builtins.mapAttrs (_: v: v.tuples ++ v.undefined) factMap;
           isFrozenFact = rk: frozenTableMap ? ${rk};
           domainSets =
-            builtins.mapAttrs (
+            (builtins.mapAttrs (_: xs: prelude.genAttrs xs (_: true)) domains)
+            // (builtins.mapAttrs (
               d: pSet: if domains ? ${d} then pSet // prelude.genAttrs domains.${d} (_: true) else pSet
-            ) priorDomainSets
-            // builtins.mapAttrs (_: xs: prelude.genAttrs xs (_: true)) domains;
+            ) priorDomainSets);
 
           typedRules = builtins.seq (_checkLists && _checkNoCollisions && _checkNoPriorRedef) (
             map (checkRule {
@@ -1126,17 +1126,53 @@ let
             prior = priorModel;
           };
         in
+        let
+          allRels = factMap // relMap // priorRelMap;
+          checkedAtom =
+            rel: ids:
+            let
+              rk = relKey "atom" rel;
+            in
+            if !(allRels ? ${rk}) then
+              throw "gen-program.atom: undeclared relation ${toJSON rel}"
+            else
+              let
+                sig = allRels.${rk}.sig;
+              in
+              if !isList ids || length ids != length sig then
+                throw "gen-program.atom: relation ${toJSON rel} expects ${toString (length sig)} arguments, got ${toString (length ids)}"
+              else if
+                !all (
+                  i:
+                  let
+                    id = elemAt ids i;
+                    d = elemAt sig i;
+                  in
+                  isString id && (domainSets.${d} ? ${id})
+                ) (genList (i: i) (length sig))
+              then
+                throw "gen-program.atom: relation ${toJSON rel} tuple ${toJSON ids} contains an entity outside its declared domain"
+              else
+                atomOf rel ids;
+        in
         {
           program = prog;
           model = mdl;
           declarations = allDecls;
           inherit declaredCandidates;
-          atom = atomOf;
+          atom = checkedAtom;
+          domains = builtins.mapAttrs (_: s: attrNames s) domainSets;
+          signatures = listToAttrs (
+            map (k: {
+              name = allRels.${k}.rel;
+              value = allRels.${k}.sig;
+            }) (filter (k: isString allRels.${k}.rel) (attrNames allRels))
+          );
+          inherit interpretation;
           _relationalMeta = {
-            allRels = factMap // relMap // priorRelMap;
+            inherit allRels unconditionalFactKeys domainSets;
             allTuples = frozenTableMap // derivedTuples;
             allInterp = interpretation;
-            inherit unconditionalFactKeys domainSets;
           };
         }
       );
@@ -1468,7 +1504,7 @@ let
         optional = [
           "comparison"
         ];
-        open = true;
+        open = false;
       }
       (
         args:
