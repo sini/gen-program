@@ -507,6 +507,18 @@ let
             builtins.attrValues decls
           else
             # A declaration for each view a firing came from and each way that view can be right.
+            let
+              waysOf =
+                if views ? mayComeAny then
+                  x:
+                  let
+                    extra = views.mayComeAny x;
+                    ws = views.ways x;
+                  in
+                  if extra == [ ] then ws else map (w: extra ++ w) ws
+                else
+                  views.ways;
+            in
             concatMap (
               r:
               let
@@ -525,9 +537,9 @@ let
                       ++ way
                     );
                   }
-                ) (views.ways r.x)
+                ) (waysOf r.x)
               else
-                map (way: decls.${r.id} // { when = tm.all ([ when ] ++ way); }) (views.ways r.x)
+                map (way: decls.${r.id} // { when = tm.all ([ when ] ++ way); }) (waysOf r.x)
             ) (builtins.concatLists (builtins.attrValues byId))
             ++ (if hasCoordinate then views.supplied coordinate else [ ])
         )
