@@ -752,6 +752,30 @@ let
       readable
       ;
     inherit (bridge) headOf;
+    # The bodies that were held and then applied, each with the call that applied it.
+    heardIn =
+      was.heardIn or { }
+      // mapAttrs (_: _: was.round) (builtins.intersectAttrs (was.held or { }) (byKey (x: x.key) added));
+    # The heads under which somebody gave, each with the first call that had it: the earliest link comes last.
+    underSince =
+      foldl'
+        (
+          acc: link:
+          acc
+          // listToAttrs (
+            map (r: {
+              name = bridge.headOf r.view;
+              value = link.key;
+            }) (filter (r: r.view.ctor == "member" && elem (r.view.kind or null) supplies) link.fired)
+          )
+        )
+        { }
+        (
+          builtins.genericClosure {
+            startSet = [ rows ];
+            operator = r: if r.earlier == null then [ ] else [ r.earlier ];
+          }
+        );
     readAt = at: whole (waiting.${at} or null);
   } bridge.namers names;
   # Every name that is given; and every name that is read, where somebody who was not heard may give it.
@@ -1002,5 +1026,5 @@ else
           ) (groupBy (g: g.n) here)
         ) (groupBy (g: g.at) (givers ++ settled.moved));
       }
-      // (if names ? pending then { inherit (unheard) held; } else { });
+      // (if names ? pending then { inherit (unheard) held heardIn; } else { });
     }

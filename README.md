@@ -645,12 +645,12 @@ What it says for `waiting` is what it may still do, and nobody holds it to that.
 `[ ]` may do nothing, so its `fact` does not stand and `demand` never names it.
 
 - A giver's head counts among what it concludes. Where somebody at the place already gave under that head, `binds`
-  is enough. Where nobody did yet, and a condition of your own reads the head, name it in `concludes`.
-- `binds` that lists no names (`null` or `except`) beside a closed `concludes` is refused by name when a condition
-  reads an atom that no rule and no pending body's `concludes` states, for it may be the `suppliedFact` of a name
-  that is still to come. List the names, set `concludes = null`, or name the atom for the body that states it.
-  An atom that is stated may be that fact as well. So until that giver is heard nothing that rests on the atom, or on
-  its absence, is a yes.
+  is enough. Where nobody did yet, name it in `concludes`: else the giver is refused by name when he is applied. A
+  head that is made from `v.firing` need not be named.
+- `binds` that lists no names (`null` or `except`) beside a closed `concludes` leaves open which `suppliedFact` may
+  still come, and no atom shows that it is one. So with `suppliedFact` every atom that a condition reads is open
+  until that giver is heard: nothing that rests on the atom, or on its absence, is a yes, and a body whose condition
+  reads an atom that is not so may be applied. List the names and none of this happens.
 
 A caller's own rules are seen where a condition reads an atom; where in your structure a pending body bears is yours
 to say, by `has` of its `fact`.

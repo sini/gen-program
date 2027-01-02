@@ -410,6 +410,7 @@ let
       # The record is refused at the call, whoever reads what.
       checked = builtins.seq work true;
       inherit held;
+      inherit (views) heardIn;
       # Nobody is held and every answer is known: then nobody waits for anything, and all is as without `pending`.
       waits = unknownRows != [ ] || work.bodies != [ ];
       # By identity, the firings that stand for an answer that cannot be known.
@@ -440,6 +441,24 @@ let
                 n:
                 "'${view.policy}' at '${view.at}' gives '${n}', and `pending.effects` (held) says that it never does"
               ) (filter (forbids said.binds) (attrNames view.payload))
+              ++ (
+                let
+                  h = views.headOf view;
+                in
+                if
+                  said.concludes == null
+                  || !(views.heardIn ? ${r.x.key})
+                  || elem h said.concludes
+                  || views.underSince.${h} < views.heardIn.${r.x.key}
+                  # A head that names its firing is known to nobody beforehand.
+                  || views.headOf (view // { firing = "${view.firing}'"; }) != h
+                then
+                  [ ]
+                else
+                  [
+                    "'${view.policy}' at '${view.at}' gives under the head '${h}', which nobody gave under before, and `pending.effects` (held) does not name it in `concludes`"
+                  ]
+              )
             else if said.concludes != null && !(elem (views.headOf view) said.concludes) then
               [
                 "'${view.policy}' at '${view.at}' concludes '${views.headOf view}', and `pending.effects` (held) says that it never does"
