@@ -35,6 +35,7 @@ let
     "codomainBreaches"
     "ctorNames"
     "declaration"
+    "demand"
     "deriveCodomain"
     "emit"
     "flagNames"

@@ -233,6 +233,43 @@ let
       T
       ;
   };
+  waiting = import ./tests/_fixtures/pending.nix {
+    inherit
+      genProgram
+      prelude
+      scope
+      algebra
+      identity
+      T
+      ;
+  };
+  # One call with `pending` as it is written, beside one body that gives `size`, read to its declarations.
+  heldBy =
+    pending:
+    let
+      names = views.names // {
+        inherit pending;
+      };
+      end =
+        r: if r.settled then r else end (genProgram.instanceDeclarations (names // { prior = r; }) [ ]);
+    in
+    builtins.deepSeq
+      (end (
+        genProgram.instanceDeclarations names [
+          (waiting.app { } "giver" ({ desk, ... }: [ (views.give { size = 3; }) ]))
+        ]
+      )).declarations
+      true;
+  listed = {
+    inherit (waiting.pending waiting.anything [ ]) fact;
+    bodies = [
+      {
+        policy = "late";
+        at = "p";
+        when = views.t.always;
+      }
+    ];
+  };
   viewed =
     bodies: genProgram.instanceDeclarations (views.names // { prior = null; }) (views.apps { } bodies);
   bridgedLate =
@@ -264,6 +301,69 @@ in
 
   flake.testsError = {
     # ── THE BRIDGE'S REFUSALS (`instanceDeclarations`), each by name and with its provenance ──
+    test-a-misspelt-option-of-the-bridge-is-refused = {
+      expr = bridged (views.names // { pendng = listed; }) [ ];
+      expectedError.msg = "'pendng' is not an option of this door; the options are closed \\(accepted: .*'pending'\\)";
+    };
+    test-a-misspelt-field-of-pending-is-refused = {
+      expr = heldBy (listed // { bodis = [ ]; });
+      expectedError.msg = "`pending`: 'bodis' is not an option of this door";
+    };
+    test-pending-without-its-bodies-is-refused = {
+      expr = heldBy (removeAttrs listed [ "bodies" ]);
+      expectedError.msg = "`pending`: required field 'bodies' is missing";
+    };
+    test-a-held-body-without-a-condition-is-refused = {
+      expr = heldBy (
+        listed
+        // {
+          bodies = [
+            {
+              policy = "late";
+              at = "p";
+            }
+          ];
+        }
+      );
+      expectedError.msg = "`pending`: one of `bodies`: required field 'when' is missing";
+    };
+    test-a-misspelt-effect-is-refused = {
+      expr = heldBy (listed // { effects = _: { bnds = [ ]; }; });
+      expectedError.msg = "`pending.effects` of '(late|giver)' at 'p': 'bnds' is not an option of this door";
+    };
+    test-a-body-held-and-applied-is-refused = {
+      expr = heldBy (
+        listed
+        // {
+          bodies = [ ((builtins.head listed.bodies) // { policy = "giver"; }) ];
+        }
+      );
+      expectedError.msg = exactly "${bridgeWho}: 'giver' at 'p' is applied and held; `pending.bodies` lists each body that was not applied, once";
+    };
+    test-a-body-held-twice-is-refused = {
+      expr = heldBy (listed // { bodies = listed.bodies ++ listed.bodies; });
+      expectedError.msg = exactly "${bridgeWho}: 'late' at 'p' is held twice; `pending.bodies` lists each body that was not applied, once";
+    };
+    test-an-effect-on-a-body-that-is-not-there-is-refused = {
+      expr = heldBy (listed // { effects = _: { suppresses = [ "givr" ]; }; });
+      expectedError.msg = exactly "${bridgeWho}: `pending.effects` of 'late' at 'p' says that it may suppress 'givr', and no body of that name is applied or held there";
+    };
+    test-a-body-that-gives-what-its-effects-exclude-is-refused = {
+      expr = heldBy (listed // { effects = _: { binds.except = [ "size" ]; }; });
+      expectedError.msg = exactly "${bridgeWho}: 'giver' at 'p' gives 'size', and `pending.effects` says that it never does";
+    };
+    test-pending-without-supplies-is-refused = {
+      expr = bridged (removeAttrs views.names [ "supplies" ] // { pending = listed; }) [ ];
+      expectedError.msg = exactly "${bridgeWho}: `pending` is read only with `supplies`, the member kinds whose payloads give names (`[ ]` where none does)";
+    };
+    test-a-no-beside-a-held-body-names-him =
+      let
+        m = waiting.model [ ] (waiting.call waiting.anything listed.bodies null [ ]);
+      in
+      {
+        expr = (m.resolve "q").included;
+        expectedError.msg = exactly "gen-program: the membership 'q' is not derived, and 'late' at 'p' (held) may still conclude it, so a NEGATIVE answer is not yet sound. Ask `demand` whom to apply, or read `flag` and handle 'P'";
+      };
     test-instance-declarations-refuses-a-repeated-application = {
       expr = bridged idx.local [
         (idx.at "bolt:a" idx.pleat)

@@ -112,6 +112,22 @@ let
     prelude.checkOptions "${who}: the `fact` namer's result" [ "head" "relata" "label" "promote" ] (
       names.fact view
     );
+  # A name's atom, and the fact that a body may still conclude something: closed, as the other namers' results are.
+  suppliedOf =
+    names: name: at:
+    prelude.checkOptions "${who}: the `suppliedFact` namer's result" [ "head" "relata" ] (
+      names.suppliedFact { inherit name at; }
+    );
+  pendingOf =
+    names: a:
+    prelude.checkOptions "${who}: the `pending.fact` namer's result" [ "head" "relata" ] (
+      names.pending.fact a
+    );
+  namers = {
+    abnormal = abOf;
+    supplied = suppliedOf;
+    pending = pendingOf;
+  };
   atOf =
     a:
     if !(isString a.at) then
@@ -379,7 +395,10 @@ let
 
       declOf =
         f:
-        if f.view.ctor == "suppress" then
+        if views != null && views.unknown or null != null && views.unknown ? ${f.id} then
+          # What it would say is not known: this firing says only that.
+          pendingOf names { inherit (f.view) policy at; } // { when = whenOf f; } // unnamed f
+        else if f.view.ctor == "suppress" then
           let
             a = ab f.view.target f.view.at;
           in
@@ -481,7 +500,22 @@ let
               let
                 when = whenOf r;
               in
-              map (way: decls.${r.id} // { when = tm.all ([ when ] ++ way); }) (views.ways r.x)
+              if views.unknown or null != null && views.unknown ? ${r.id} then
+                map (
+                  way:
+                  decls.${r.id}
+                  // {
+                    when = tm.all (
+                      [
+                        when
+                        (tm.has "gen-program:open")
+                      ]
+                      ++ way
+                    );
+                  }
+                ) (views.ways r.x)
+              else
+                map (way: decls.${r.id} // { when = tm.all ([ when ] ++ way); }) (views.ways r.x)
             ) (builtins.concatLists (builtins.attrValues byId))
             ++ (if hasCoordinate then views.supplied coordinate else [ ])
         )
@@ -490,8 +524,8 @@ let
     };
 in
 {
-  # A keyed record: two configuration operands with no natural order, every field
-  # required, and open (R5), as `body` and `model` are.
+  # A keyed record: two configuration operands with no natural order, `fact` and `abnormal` required. Closed: one
+  # wrong letter in `pending` would turn every "not known yet" into a final no.
   instanceDeclarations =
     prelude.door
       {
@@ -504,8 +538,8 @@ in
           "suppliedFact"
           "supplies"
           "prior"
+          "pending"
         ];
-        open = true;
       }
       (
         names:
@@ -525,7 +559,10 @@ in
                 guard = guardOf app self;
               };
             assemble = assemble names;
+            inherit namers;
           } names
+        else if names ? pending then
+          throw "${who}: `pending` is read only with `supplies`, the member kinds whose payloads give names (`[ ]` where none does)"
         else if names.prior or null != null then
           throw "${who}: `prior` is read only with `supplies`, the member kinds whose payloads supply names; a pass without it is told of an earlier one through `suppliedFact` and `model`'s `prior`"
         else
