@@ -112,12 +112,14 @@ let
   # about the model: whether a derived atom's support is negation-free is read off the program, and
   # `solved` does not carry it.
   # The unchecked core, which `model` calls with a record it built itself.
-  mkModelCore =
+  recordOf =
     {
       solved,
       program,
       adjudication,
       complete,
+      # who has not been heard and may stand (`mkModelCore` below)
+      pending ? [ ],
       ...
     }:
     (
@@ -143,13 +145,18 @@ let
 
         withheld =
           atom:
-          !complete
-          && solved.verdict atom != "undefined"
-          && (solved.verdict atom == "false" || !(negationFree ? ${atom}));
+          if complete then
+            pending != [ ] && solved.verdict atom == "false"
+          else
+            solved.verdict atom != "undefined" && (solved.verdict atom == "false" || !(negationFree ? ${atom}));
 
         withholding =
           atom:
-          if solved.verdict atom == "false" then
+          if complete then
+            "gen-program: the membership '${atom}' is not derived, and ${
+              builtins.concatStringsSep ", " (map (p: "'${p.policy}' at '${p.at}' (${p.state})") pending)
+            } may still conclude it, so a NEGATIVE answer is not yet sound. Ask `demand` whom to apply, or read `flag` and handle 'P'"
+          else if solved.verdict atom == "false" then
             "gen-program: the membership '${atom}' is not derived at this pass, but the relation is still growing (complete = false), so a NEGATIVE answer is not yet sound — a later pass may derive it. van Antwerpen et al. 2018 §4.3 delays such a query rather than answering it; read `flag` and handle 'P'"
           else
             "gen-program: the membership '${atom}' is derived at this pass, but its support rests on negation and the relation is still growing (complete = false), so a later pass may still falsify it. van Antwerpen et al. 2018 §4.3 delays such a query rather than answering it; read `flag` and handle 'P'";
@@ -202,6 +209,8 @@ let
       in
       {
         inherit resolve complete;
+        # Who was not heard and may stand: `{ policy; at; state; head; … }` each. `[ ]`: nobody can add anything.
+        inherit pending;
 
         # The rules this record was solved over, as plain data KEYED by the canonical rule's key
         # (`ruleKey` above) — an index, so a NEXT pass handed this record as its `prior` checks it
@@ -237,9 +246,12 @@ let
         # On a closed relation `withheldAtoms` is empty and the other three are gen-scope's own.
         inherit (solved) undefinedAtoms;
         trueAtoms = builtins.filter (atom: !(withheld atom)) solved.trueAtoms;
-        falseAtoms = if complete then solved.falseAtoms else [ ];
+        falseAtoms = if complete && pending == [ ] then solved.falseAtoms else [ ];
         withheldAtoms =
-          if complete then [ ] else builtins.filter withheld solved.trueAtoms ++ solved.falseAtoms;
+          if complete && pending == [ ] then
+            [ ]
+          else
+            builtins.filter withheld solved.trueAtoms ++ solved.falseAtoms;
 
         # THE REQUIRED FIELD. It names ADR-0020's criterion, records the criterion's outcome on this
         # program, and names what decided it. It is plain data and crosses an evaluation boundary as
@@ -261,7 +273,28 @@ let
         # stamp reads the same quantity it read before the parameter existed.
         inherit (solved) provenance condensationDepth;
       }
+      // (
+        if program ? pending then
+          {
+            # The rules by the atom they derive, for `demand`; made when it is asked.
+            __rulesByHead = builtins.groupBy (r: r.head) program.rules;
+          }
+        else
+          { }
+      )
     );
+  # Of those who were not heard, `pending` is the ones who may stand in this model.
+  mkModelCore =
+    a:
+    if a.program ? pending then
+      recordOf (
+        a
+        // {
+          pending = builtins.filter (p: a.solved.verdict p.head == "undefined") a.program.pending.marks;
+        }
+      )
+    else
+      recordOf a;
   # What `mkModelCore` reads of `solved` (gen-scope's solve record) and what `ruleEdges` reads of a
   # result record (`model`'s answer). Each refuses a wrong shape by name; the core
   # `model` calls with a record it built itself stays unchecked.
@@ -356,7 +389,23 @@ let
         a:
         builtins.seq (stableModel.checkProgram "gen-program.model" a.program) (
           builtins.seq (stableModel.checkKind "gen-program.model" "interpretation" "list" a.interpretation) (
-            builtins.seq (stableModel.checkKind "gen-program.model" "complete" "bool" a.complete) (modelCore a)
+            builtins.seq (stableModel.checkKind "gen-program.model" "complete" "bool" a.complete) (
+              # The program says which facts are undefined, so no caller has to assert them.
+              if a.program ? pending then
+                modelCore (
+                  a
+                  // {
+                    interpretation =
+                      a.interpretation
+                      ++ map (atom: {
+                        inherit atom;
+                        verdict = "undefined";
+                      }) a.program.pending.undefined;
+                  }
+                )
+              else
+                modelCore a
+            )
           )
         )
       );
