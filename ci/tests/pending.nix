@@ -1044,6 +1044,37 @@ in
       in
       cell "yes" (flag m "safe");
 
+    # `c` rests on a word that `b` says; `w` names no names. That word is stated by `b` while he is held.
+    test-what-a-held-body-says-it-concludes-is-stated =
+      cell [ "yes" ]
+        (ask {
+          bodies = {
+            b = { desk, ... }: [ (say "x") ];
+            c = clock;
+            w = { desk, ... }: [ (give { hue = 1; }) ];
+          };
+          when.c = t.has (said "x");
+          effects = effects {
+            b.concludes = [ (said "x") ];
+            c.concludes = [ (said "calm") ];
+            w.binds.except = [ "desk" ];
+          };
+          asked = [ "calm" ];
+        }).answers;
+    # Twice the bodies, twice the further declarations: no rule for each pair.
+    test-who-suppresses-all-but-some-writes-no-rule-for-each-pair =
+      let
+        count =
+          n:
+          builtins.length
+            (p.call (_: nothing // { suppresses.except = [ "g" ]; }) (builtins.genList (i: {
+              policy = "h${toString i}";
+              at = "p";
+              when = t.always;
+            }) n) null [ ]).declarations;
+      in
+      cell (2 * (count 8 - count 4)) (count 16 - count 8);
+
     test-unread-concludes-is-not-opened =
       let
         r = p.call (effects { clock.concludes = [ (said "calm") ]; }) [

@@ -334,13 +334,40 @@ let
               throw "${who}: `pending.effects` of '${s.policy}' at '${s.at}' says that it may suppress '${q}', and no body of that name is applied or held there"
           ) s.effects.suppresses
         else
-          let
-            ex = set s.effects.suppresses.except;
-          in
-          map (h: rule h (tm.has s.head)) (
-            map (x: x.self.head) (filter (x: !(ex ? ${x.app.body.name})) (appsAt.${s.at} or [ ]))
-            ++ map (b: abnormal b.policy s.at) (filter (b: !(ex ? ${b.policy})) (heldAt.${s.at} or [ ]))
-          );
+          [ ];
+      # Those who suppress all but some share one atom for each set of exceptions, so the rules do not number the pairs.
+      strikingBut = concatMap (
+        at:
+        concatLists (
+          attrValues (
+            mapAttrs
+              (
+                key: ss:
+                let
+                  but = set (head ss).effects.suppresses.except;
+                  atom =
+                    prefix
+                    + toJSON [
+                      "strikes"
+                      at
+                      key
+                    ];
+                in
+                map (s: rule atom (tm.has s.head)) ss
+                ++ map (q: rule (abnormal q at) (tm.has atom)) (
+                  filter (q: !(but ? ${q})) (
+                    map (x: x.app.body.name) (appsAt.${at} or [ ]) ++ map (b: b.policy) (heldAt.${at} or [ ])
+                  )
+                )
+              )
+              (
+                groupBy (s: toJSON s.effects.suppresses) (
+                  filter (s: builtins.isAttrs s.effects.suppresses) speakersAt.${at}
+                )
+              )
+          )
+        )
+      ) (attrNames speakersAt);
       thereAt =
         at:
         map (x: x.self.head) (appsAt.${at} or [ ]) ++ map (b: abnormal b.policy at) (heldAt.${at} or [ ]);
@@ -363,23 +390,21 @@ let
           ) (attrNames (views.readable // coming))
         else
           [ ];
-      supplyHeadsAt =
-        mapAttrs
-          (
-            _: rs:
-            map (r: {
-              names = attrNames r.view.payload;
-              head = views.headOf r.view;
-            }) rs
+      # A head under which somebody gave: another who may give one of its names may give under it too.
+      givenUnder = concatMap (
+        { view, ... }:
+        if
+          view.ctor == "member"
+          && elem (view.kind or null) names.supplies
+          && coming ? ${view.at}
+          && !(isUnknown view)
+        then
+          map (a: rule (views.headOf view) (tm.has a)) (
+            prelude.unique (concatMap (comingTo view.at) (attrNames view.payload))
           )
-          (
-            groupBy (r: r.view.at) (
-              filter (
-                { view, ... }:
-                !(isUnknown view) && view.ctor == "member" && elem (view.kind or null) names.supplies
-              ) allRows
-            )
-          );
+        else
+          [ ]
+      ) allRows;
     in
     {
       # The record is refused at the call, whoever reads what.
@@ -410,24 +435,17 @@ let
                 n:
                 "'${view.policy}' at '${view.at}' suppresses '${n}', and `pending.effects` (held) says that it never does"
               ) (filter (forbids said.suppresses) [ view.target ])
+            else if isSupply then
+              map (
+                n:
+                "'${view.policy}' at '${view.at}' gives '${n}', and `pending.effects` (held) says that it never does"
+              ) (filter (forbids said.binds) (attrNames view.payload))
+            else if said.concludes != null && !(elem (views.headOf view) said.concludes) then
+              [
+                "'${view.policy}' at '${view.at}' concludes '${views.headOf view}', and `pending.effects` (held) says that it never does"
+              ]
             else
-              let
-                h = views.headOf view;
-                concludeBreach =
-                  if said.concludes != null && !(elem h said.concludes) then
-                    [
-                      "'${view.policy}' at '${view.at}' concludes '${h}', and `pending.effects` (held) says that it never does"
-                    ]
-                  else
-                    [ ];
-              in
-              if isSupply then
-                map (
-                  n:
-                  "'${view.policy}' at '${view.at}' gives '${n}', and `pending.effects` (held) says that it never does"
-                ) (filter (forbids said.binds) (attrNames view.payload))
-              else
-                concludeBreach
+              [ ]
           ) (filter ({ view, ... }: !(isUnknown view)) allRows);
       rules = [
         {
@@ -442,14 +460,7 @@ let
                 state
                 head
                 ;
-              concludes =
-                if s.effects.concludes == null then
-                  null
-                else
-                  s.effects.concludes
-                  ++ concatMap (sh: if any (n: !(forbids s.effects.binds n)) sh.names then [ sh.head ] else [ ]) (
-                    supplyHeadsAt.${s.at} or [ ]
-                  );
+              inherit (s.effects) concludes;
               inert = s.effects.binds == [ ] && s.effects.suppresses == [ ] && s.effects.concludes == [ ];
               wildBinds = !(isList s.effects.binds);
               hasSupplied = names ? suppliedFact;
@@ -464,6 +475,8 @@ let
       ++ concatMap ofHeld work.bodies
       ++ concatMap ofWaiting everyone
       ++ concatMap ofStriking everyone
+      ++ strikingBut
+      ++ givenUnder
       ++ struck
       ++ concatMap (g: map (a: rule g.head (tm.has a)) (comingTo g.at g.n)) given
       ++ concatMap (c: concatMap (o: o.rules) (c.others ++ attrValues c.named)) (attrValues coming);

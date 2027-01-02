@@ -1634,7 +1634,7 @@ in
             relata = [ ];
           }
         ] r;
-      expectedError.msg = exactly "gen-program: `pending.effects` (held) of 'late' at 'p' has wild `binds` beside a closed `concludes` while a condition reads 'gate', which nothing states; list the names in `binds` or set `concludes = null`";
+      expectedError.msg = exactly "gen-program: `pending.effects` (held) of 'late' at 'p' has wild `binds` beside a closed `concludes` while a condition reads 'gate', which nothing states; list the names in `binds`, set `concludes = null`, or name the atom in the `concludes` of the body that states it";
     };
   };
 }
