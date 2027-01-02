@@ -361,7 +361,8 @@ in
       expectedError.msg = "gen-program.demand: the `model` operand \\(a gen-program result record\\)";
     };
     test-demand-for-what-is-no-list-of-atoms-is-refused = {
-      expr = genProgram.demand (waiting.model [ ] (waiting.call waiting.anything [ ] null [ ])) "q";
+      expr =
+        (genProgram.demand (waiting.model [ ] (waiting.call waiting.anything [ ] null [ ])) "q").because;
       expectedError.msg = "gen-program.demand: the `asked` operand must be";
     };
     test-a-no-beside-a-held-body-names-him =

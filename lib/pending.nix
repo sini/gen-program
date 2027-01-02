@@ -416,7 +416,9 @@ let
     model: asked:
     let
       flag = atom: (model.resolve atom).flag;
-      rulesOf = model.__rulesByHead;
+      rulesOf =
+        model.__rulesByHead
+          or (throw "gen-program.demand: the `model` operand is not a record that `model` or `mkModel` returned, so it does not say what an answer hangs on");
       open = xs: map (key: { inherit key; }) (filter (a: flag a == "U") xs);
       because = map (x: x.key) (genericClosure {
         startSet = open asked;
