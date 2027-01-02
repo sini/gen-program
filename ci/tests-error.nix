@@ -356,6 +356,14 @@ in
       expr = bridged (removeAttrs views.names [ "supplies" ] // { pending = listed; }) [ ];
       expectedError.msg = exactly "${bridgeWho}: `pending` is read only with `supplies`, the member kinds whose payloads give names (`[ ]` where none does)";
     };
+    test-demand-of-what-is-no-model-is-refused = {
+      expr = genProgram.demand { } [ "q" ];
+      expectedError.msg = "gen-program.demand: the `model` operand \\(a gen-program result record\\)";
+    };
+    test-demand-for-what-is-no-list-of-atoms-is-refused = {
+      expr = genProgram.demand (waiting.model [ ] (waiting.call waiting.anything [ ] null [ ])) "q";
+      expectedError.msg = "gen-program.demand: the `asked` operand must be";
+    };
     test-a-no-beside-a-held-body-names-him =
       let
         m = waiting.model [ ] (waiting.call waiting.anything listed.bodies null [ ]);

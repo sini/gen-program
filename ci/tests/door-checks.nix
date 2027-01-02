@@ -9,7 +9,7 @@
 #     two or more configuration operands with no natural order (the keyed-record ruling,
 #     2026-09-28): `model`, `mkModel`, `adjudicate`, `body`, and `instanceDeclarations`' namers
 #     `{ fact; abnormal; suppliedFact ?; supplies ?; prior ?; pending ?; }`, configuration first and the applications last. A field
-#     the door can answer without is published as `optional`. `instanceDeclarations` alone is closed.
+#     the door can answer without is published as `optional`. `instanceDeclarations` is closed.
 # `program frozen declarations`, `unresolvedRelata frozen declarations` and `ruleEdges model
 # declarations` are positional (rule 4): their arity is structural and they carry no row. No record
 # step sits behind an options step here, so no door carries `optionsStep` (G10 has no row).
