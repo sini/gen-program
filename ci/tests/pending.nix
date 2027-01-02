@@ -1102,6 +1102,115 @@ in
           turns = (ask place).answers;
           everybodyHeard = flag (p.whole place) (said "calm");
         };
+    # A head under which somebody gives, made by `fact`. `late` is held, lists the name and not the head; `first` may
+    # give before him and be struck. Answers: whether anybody gave under it.
+    test-who-is-refused-for-a-head-that-he-did-not-name =
+      let
+        named = fact: payload: first: {
+          names = v.names // {
+            inherit (v) suppliedFact;
+            fact = x: {
+              head = if x.ctor == "member" then fact x else "says@${x.at}";
+              relata = [ ];
+            };
+          };
+          bodies = {
+            first = { desk, ... }: [ (give payload) ];
+            late = { desk, ... }: [ (give payload) ];
+            strict = { desk, ... }: [ (strike "first") ];
+          };
+          steps =
+            if first then
+              [
+                {
+                  held = [
+                    "late"
+                    "strict"
+                  ];
+                  apply = [ "first" ];
+                }
+                {
+                  held = [ "late" ];
+                  apply = [ "strict" ];
+                }
+              ]
+            else
+              [
+                {
+                  held = [ "late" ];
+                  apply = [ ];
+                }
+              ];
+        };
+        answer =
+          o:
+          let
+            call =
+              held: prior:
+              genProgram.instanceDeclarations (
+                o.names
+                // {
+                  inherit prior;
+                  pending =
+                    p.pending
+                      (effects {
+                        first = {
+                          binds = null;
+                          concludes = null;
+                        };
+                        late.binds = [ "colour" ];
+                        strict.suppresses = [ "first" ];
+                      })
+                      (
+                        map (policy: {
+                          inherit policy;
+                          at = "p";
+                          when = t.always;
+                        }) held
+                      );
+                }
+              );
+            end = held: r: if r.settled then r else end held (call held r [ ]);
+            last = builtins.foldl' (
+              r: s: end s.held (call s.held (end s.held r) (map (n: p.app { } n o.bodies.${n}) s.apply))
+            ) (end [ "late" ] (call [ "late" ] null [ ]));
+            r = last (
+              if builtins.length o.steps == 1 then
+                [
+                  {
+                    held = [ ];
+                    apply = [ "late" ];
+                  }
+                ]
+              else
+                o.steps
+                ++ [
+                  {
+                    held = [ ];
+                    apply = [ "late" ];
+                  }
+                ]
+            );
+            tried = builtins.tryEval (builtins.length r.declarations > 0);
+          in
+          if tried.success then "heard" else "refused";
+        dark.colour = "dark";
+      in
+      cell
+        {
+          aPartOfTheFiring = "heard";
+          theWholeFiring = "heard";
+          nobodyBefore = "refused";
+          somebodyBefore = "heard";
+          noNamesSomebodyBefore = "refused";
+        }
+        {
+          aPartOfTheFiring = answer (named (x: "g:${builtins.substring 0 24 x.firing}") dark false);
+          theWholeFiring = answer (named (x: "g:${x.firing}") dark false);
+          nobodyBefore = answer (named (_: "bag") dark false);
+          somebodyBefore = answer (named (_: "bag") dark true);
+          noNamesSomebodyBefore = answer (named (_: "bag") { } true);
+        };
     # Nobody states `gate`. It may be the fact of a name that `w` gives, and `w` names none: open, and not refused.
     test-an-atom-that-nobody-states-rests-on-who-names-no-names = cell [ "U" "no" ] (
       map

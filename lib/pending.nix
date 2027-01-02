@@ -449,9 +449,10 @@ let
                   said.concludes == null
                   || !(views.heardIn ? ${r.x.key})
                   || elem h said.concludes
-                  || views.underSince.${h} < views.heardIn.${r.x.key}
-                  # A head that names its firing is known to nobody beforehand.
-                  || views.headOf (view // { firing = "${view.firing}'"; }) != h
+                  # Who gave under it before left it open for the names that he gave; one who gave none left it closed.
+                  || view.payload != { } && views.underSince.${h} < views.heardIn.${r.x.key}
+                  # A head that names its firing, or a part of it, is known to nobody beforehand.
+                  || views.headOf (view // { firing = "'${view.firing}'"; }) != h
                 then
                   [ ]
                 else
