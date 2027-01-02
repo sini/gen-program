@@ -49,6 +49,17 @@ let
     { declarations, frozen }:
     genProgram.program frozen declarations;
 
+  pendingFix = import ./tests/_fixtures/pending.nix {
+    inherit
+      genProgram
+      prelude
+      scope
+      algebra
+      identity
+      T
+      ;
+  };
+
   declaring = relata: [
     {
       head = "h";
@@ -350,7 +361,7 @@ in
     };
     test-a-body-that-gives-what-its-effects-exclude-is-refused = {
       expr = heldBy (listed // { effects = _: { binds.except = [ "size" ]; }; });
-      expectedError.msg = exactly "${bridgeWho}: 'giver' at 'p' gives 'size', and `pending.effects` says that it never does";
+      expectedError.msg = exactly "${bridgeWho}: 'giver' at 'p' gives 'size', and `pending.effects` (held) says that it never does";
     };
     test-pending-without-supplies-is-refused = {
       expr = bridged (removeAttrs views.names [ "supplies" ] // { pending = listed; }) [ ];
@@ -1403,6 +1414,157 @@ in
         type = "ThrownError";
         msg = exactly "caught, then rethrown: refused: a value in this clause's term fails when it is read (at its literal path []); Nix keeps only that it failed, not its message, so the value itself must be corrected";
       };
+    };
+
+    test-breach-refuses-undeclared-concludes = {
+      expr =
+        let
+          end = r: if r.settled then r else end (pendingFix.call (_: pendingFix.nothing) [ ] r [ ]);
+        in
+        (end (
+          pendingFix.call (_: pendingFix.nothing) [ ] null [
+            (pendingFix.app { } "clock" ({ desk, ... }: [ (pendingFix.v.say "calm") ]))
+          ]
+        )).declarations;
+      expectedError.msg = exactly "gen-program.instanceDeclarations: 'clock' at 'p' concludes 'says:calm@p', and `pending.effects` (held) says that it never does";
+    };
+
+    test-pending-fact-collision-with-rule-is-refused = {
+      expr =
+        let
+          r = pendingFix.call (_: pendingFix.nothing) [
+            {
+              policy = "late";
+              at = "p";
+              when = pendingFix.t.always;
+            }
+          ] null [ ];
+        in
+        pendingFix.model [
+          {
+            head = "may:late@p";
+            when = pendingFix.t.always;
+            relata = [ ];
+          }
+        ] r;
+      expectedError.msg = exactly "gen-program: `pending.fact` head 'may:late@p' is already the head of another rule; one atom is one fact";
+    };
+
+    test-pending-fact-collision-with-abnormality-is-refused = {
+      expr =
+        let
+          names = pendingFix.v.names // {
+            inherit (pendingFix.v) suppliedFact;
+            pending = {
+              fact =
+                { policy, at }:
+                {
+                  head = "ab:clock@p";
+                  relata = [ ];
+                };
+              effects = pendingFix.anything;
+              bodies = [
+                {
+                  policy = "late";
+                  at = "p";
+                  when = pendingFix.t.always;
+                }
+              ];
+            };
+          };
+          end =
+            r: if r.settled then r else end (genProgram.instanceDeclarations (names // { prior = r; }) [ ]);
+        in
+        (end (
+          genProgram.instanceDeclarations names [
+            (pendingFix.app { } "clock" ({ desk, ... }: [ (pendingFix.v.say "calm") ]))
+          ]
+        )).declarations;
+      expectedError.msg = exactly "gen-program.instanceDeclarations: 'ab:clock@p' is named both as `pending.fact` for 'late' at 'p' and as an abnormality; one atom is one fact";
+    };
+
+    test-mkModel-refuses-solution-without-pending-undefined = {
+      expr =
+        let
+          r = pendingFix.call (_: pendingFix.nothing) [
+            {
+              policy = "late";
+              at = "p";
+              when = pendingFix.t.always;
+            }
+          ] null [ ];
+          p = genProgram.program [ ] r.declarations;
+          plain = genProgram.program [ ] [ ];
+          solved = scope.solve [ ] plain;
+        in
+        genProgram.mkModel {
+          program = p;
+          inherit solved;
+          adjudication = genProgram.adjudicate {
+            program = plain;
+            model = solved;
+            interpretation = [ ];
+          };
+          complete = true;
+        };
+      expectedError.msg = exactly "gen-program.mkModel: `solved` was solved without the program's pending facts ('gen-program:open' has verdict 'false', expected 'undefined'); pass `program.pending.undefined` as undefined in `interpretation` before solving, or call `model`";
+    };
+
+    test-prior-with-held-bodies-refuses-omitting-pending = {
+      expr =
+        let
+          r = pendingFix.call (_: pendingFix.nothing) [
+            {
+              policy = "late";
+              at = "p";
+              when = pendingFix.t.always;
+            }
+          ] null [ ];
+        in
+        (genProgram.instanceDeclarations (
+          pendingFix.v.names
+          // {
+            inherit (pendingFix.v) suppliedFact;
+            prior = r;
+          }
+        ) [ ]).declarations;
+      expectedError.msg = exactly "gen-program.instanceDeclarations: `prior` held pending bodies, so this call cannot omit `pending`";
+    };
+
+    test-prior-with-held-bodies-refuses-omitting-held-body = {
+      expr =
+        let
+          r = pendingFix.call (_: pendingFix.nothing) [
+            {
+              policy = "late";
+              at = "p";
+              when = pendingFix.t.always;
+            }
+          ] null [ ];
+        in
+        (pendingFix.call (_: pendingFix.nothing) [ ] r [ ]).declarations;
+      expectedError.msg = exactly "gen-program.instanceDeclarations: 'late' at 'p' was held in `prior` and is neither held nor applied here";
+    };
+
+    test-effects-rejects-bad-binds = {
+      expr =
+        (pendingFix.call
+          (_: {
+            binds = 42;
+            suppresses = [ ];
+            concludes = [ ];
+          })
+          [
+            {
+              policy = "late";
+              at = "p";
+              when = pendingFix.t.always;
+            }
+          ]
+          null
+          [ ]
+        ).declarations;
+      expectedError.msg = exactly "gen-program.instanceDeclarations: `pending.effects` `binds` must be null, a list of strings, or `{ except = <list>; }`, got int";
     };
   };
 }

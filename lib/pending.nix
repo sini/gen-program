@@ -37,14 +37,7 @@ let
   prefix = "gen-program:";
   openAtom = "${prefix}open";
   isOpen = tm.has openAtom;
-  set =
-    names:
-    listToAttrs (
-      map (name: {
-        inherit name;
-        value = null;
-      }) names
-    );
+  set = names: prelude.genAttrs names (_: null);
   keyOf =
     policy: at:
     toJSON [
@@ -106,6 +99,28 @@ let
       abnormal = policy: at: (namers.abnormal names policy at).head;
       pendingHead = policy: at: (namers.pending names { inherit policy at; }).head;
       # What a body may still do; `null` is anything.
+      checkList =
+        whoField: v:
+        if v == null || (isList v && builtins.all builtins.isString v) then
+          v
+        else
+          throw "${who}: `pending.effects` `${whoField}` must be null or a list of strings, got ${builtins.typeOf v}";
+      checkBindsOrSuppresses =
+        whoField: v:
+        if v == null || (isList v && builtins.all builtins.isString v) then
+          v
+        else if builtins.isAttrs v then
+          let
+            c = prelude.checkOptions "${who}: `pending.effects` `${whoField}`" [ "except" ] (
+              prelude.checkRequired "${who}: `pending.effects` `${whoField}`" [ "except" ] v
+            );
+          in
+          if isList c.except && builtins.all builtins.isString c.except then
+            c
+          else
+            throw "${who}: `pending.effects` `${whoField}.except` must be a list of strings, got ${builtins.typeOf c.except}"
+        else
+          throw "${who}: `pending.effects` `${whoField}` must be null, a list of strings, or `{ except = <list>; }`, got ${builtins.typeOf v}";
       effectsOf =
         state: policy: at:
         let
@@ -123,9 +138,9 @@ let
               );
         in
         {
-          binds = e.binds or null;
-          suppresses = e.suppresses or null;
-          concludes = e.concludes or null;
+          binds = checkBindsOrSuppresses "binds" (e.binds or null);
+          suppresses = checkBindsOrSuppresses "suppresses" (e.suppresses or null);
+          concludes = checkList "concludes" (e.concludes or null);
         };
 
       # ── who has not been heard ──
@@ -332,52 +347,65 @@ let
             map (n: {
               inherit at n;
               head = (namers.supplied names n at).head;
-            }) (attrNames views.readable.${at})
-          ) (attrNames views.readable)
+            }) (attrNames ((views.readable.${at} or { }) // (coming.${at} or { named = { }; }).named))
+          ) (attrNames (views.readable // coming))
         else
           [ ];
     in
     {
       # The record is refused at the call, whoever reads what.
       checked = builtins.seq work true;
+      inherit held;
       # Nobody is held and every answer is known: then nobody waits for anything, and all is as without `pending`.
       waits = unknownRows != [ ] || work.bodies != [ ];
       # By identity, the firings that stand for an answer that cannot be known.
       unknown = if unknownRows == [ ] then null else groupBy (r: r.id) unknownRows;
       mayCome = at: n: map (a: tm.not (tm.has a)) (comingTo at n);
-      # What a body did, and was said never to do while it was held.
+      mayComeAny =
+        at: map (o: tm.not (tm.has o.atom)) (coming.${at}.others ++ attrValues coming.${at}.named);
+      # What a body did, and was said never to do while it was held (or while waiting).
       breach =
         if !(work ? effects) then
           [ ]
         else
-          concatMap
-            (
-              r:
-              let
-                inherit (r) view;
-                strikes = view.ctor == "suppress";
-                said = effectsOf "held" view.policy view.at;
-              in
-              map
-                (
-                  n:
-                  "'${view.policy}' at '${view.at}' ${
-                    if strikes then "suppresses" else "gives"
-                  } '${n}', and `pending.effects` says that it never does"
-                )
-                (
-                  if strikes then
-                    filter (forbids said.suppresses) [ view.target ]
+          concatMap (
+            r:
+            let
+              inherit (r) view;
+              strikes = view.ctor == "suppress";
+              isSupply = view.ctor == "member" && elem (view.kind or null) names.supplies;
+              statesToCheck = [
+                "held"
+              ]
+              ++ (if r.x.whole || (readBy.${view.at} or { }) ? ${r.x.key} then [ "waiting" ] else [ ]);
+              checkState =
+                st:
+                let
+                  said = effectsOf st view.policy view.at;
+                in
+                if strikes then
+                  map (
+                    n:
+                    "'${view.policy}' at '${view.at}' suppresses '${n}', and `pending.effects` (${st}) says that it never does"
+                  ) (filter (forbids said.suppresses) [ view.target ])
+                else if isSupply then
+                  map (
+                    n:
+                    "'${view.policy}' at '${view.at}' gives '${n}', and `pending.effects` (${st}) says that it never does"
+                  ) (filter (forbids said.binds) (attrNames view.payload))
+                else
+                  let
+                    h = views.headOf view;
+                  in
+                  if said.concludes != null && !(elem h said.concludes) then
+                    [
+                      "'${view.policy}' at '${view.at}' concludes '${h}', and `pending.effects` (${st}) says that it never does"
+                    ]
                   else
-                    filter (forbids said.binds) (attrNames view.payload)
-                )
-            )
-            (
-              filter (
-                { view, ... }:
-                view.ctor == "suppress" || view.ctor == "member" && elem (view.kind or null) names.supplies
-              ) allRows
-            );
+                    [ ];
+            in
+            concatMap checkState statesToCheck
+          ) (filter ({ view, ... }: !(isUnknown view)) allRows);
       rules = [
         {
           head = openAtom;
@@ -392,11 +420,14 @@ let
                 head
                 ;
               inherit (s.effects) concludes;
+              inert = s.effects.binds == [ ] && s.effects.suppresses == [ ] && s.effects.concludes == [ ];
+              wildBinds = !(isList s.effects.binds);
+              hasSupplied = names ? suppliedFact;
               applies = if s.state == "held" then appliesAt s.policy s.at else null;
               suppressed = abnormal s.policy s.at;
             }) everyone;
             # The atoms whose coming the rules below say: whom one may suppress, and which names one may give.
-            governed = concatMap thereAt places ++ map (g: g.head) given ++ views.supplyHeads;
+            governed = concatMap thereAt places ++ map (g: g.head) given;
           };
         }
       ]
@@ -406,6 +437,9 @@ let
       ++ struck
       ++ concatMap (g: map (a: rule g.head (tm.has a)) (comingTo g.at g.n)) given
       ++ concatMap (c: concatMap (o: o.rules) (c.others ++ attrValues c.named)) (attrValues coming);
+      heads = map (s: {
+        inherit (s) policy at head;
+      }) everyone;
     };
 
   # WHOM AN ANSWER WAITS FOR. `demand model asked`: `apply`, the held bodies that have to be applied next before
@@ -425,7 +459,7 @@ let
         operator = x: concatMap (r: open (r.pos ++ r.neg)) (rulesOf.${x.key} or [ ]);
       });
       need = set because;
-      held = filter (p: p.state == "held") (model.pending or [ ]);
+      held = filter (p: p.state == "held" && !(p.inert or false)) (model.pending or [ ]);
       # who may give a name that the answer hangs on
       givers = set (
         concatMap (
@@ -448,14 +482,7 @@ let
       # An answer that is not yes can become one by whoever may still conclude it.
       notYes = filter (a: flag a != "T") asked;
       mayConclude = p: notYes != [ ] && (p.concludes == null || any (a: elem a p.concludes) notYes);
-      first =
-        xss:
-        if xss == [ ] then
-          [ ]
-        else if head xss != [ ] then
-          head xss
-        else
-          first (builtins.tail xss);
+      first = prelude.findFirst (x: x != [ ]) [ ];
       among =
         ps:
         first [
@@ -466,11 +493,15 @@ let
     in
     {
       inherit because;
-      apply = map (p: { inherit (p) policy at; }) (first [
-        (filter (p: flag p.applies == "T") held)
-        (among ready)
-        (among held)
-      ]);
+      apply =
+        if notYes == [ ] then
+          [ ]
+        else
+          map (p: { inherit (p) policy at; }) (first [
+            (filter (p: flag p.applies == "T") held)
+            (among ready)
+            (among held)
+          ]);
     };
 in
 {
