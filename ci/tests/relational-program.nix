@@ -1575,5 +1575,58 @@ in
       );
       expected = true;
     };
+
+    # Unresolved relatum in extraDeclarations is refused by `program`'s frozen set
+    test-refuse-unresolved-relatum-in-extra-declaration = {
+      expr = refused (
+        genProgram.relationalProgram (
+          base
+          // {
+            relations = {
+              p = [ "s" ];
+            };
+            rules = [ ];
+            extraDeclarations = [
+              {
+                head = "h";
+                relata = [ "nobody" ];
+              }
+            ];
+          }
+        )
+      );
+      expected = true;
+    };
+
+    # Unread group `h` with throwing value/atom does not break reading group `g`
+    test-aggregate-unread-group-stays-lazy = {
+      expr =
+        let
+          agg = genProgram.aggregate {
+            source = pq;
+            groups = [
+              "g"
+              "h"
+            ];
+            tuples = [
+              {
+                group = "g";
+                member = "s0";
+                rel = "q";
+                args = [ "s0" ];
+                value = 4;
+              }
+              {
+                group = "h";
+                member = "s0";
+                atom = throw "unread group h MUST NOT be forced";
+                value = "not-an-int";
+              }
+            ];
+          };
+        in
+        agg.g.sum;
+      expected = 4;
+    };
   };
 }

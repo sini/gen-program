@@ -699,11 +699,6 @@ let
           rawInterpretation = args.interpretation or [ ];
           rawExtraDecls = args.extraDeclarations or [ ];
 
-          _checkComplete =
-            if !isBool complete then
-              throw "gen-program.relationalProgram: `complete` must be a boolean"
-            else
-              true;
           _checkLists =
             if !isList rules then
               throw "gen-program.relationalProgram: `rules` must be a list"
@@ -765,18 +760,16 @@ let
             ) priorDomainSets
             // builtins.mapAttrs (_: xs: prelude.genAttrs xs (_: true)) domains;
 
-          typedRules =
-            builtins.seq (_checkComplete && _checkLists && _checkNoCollisions && _checkNoPriorRedef)
-              (
-                map (checkRule {
-                  inherit
-                    allSigs
-                    isFrozenFact
-                    priorRelMap
-                    domainSets
-                    ;
-                }) rules
-              );
+          typedRules = builtins.seq (_checkLists && _checkNoCollisions && _checkNoPriorRedef) (
+            map (checkRule {
+              inherit
+                allSigs
+                isFrozenFact
+                priorRelMap
+                domainSets
+                ;
+            }) rules
+          );
 
           ruleSignatureKey =
             r:
@@ -1018,12 +1011,7 @@ let
           ) (attrNames factMap);
 
           allDecls = priorDecls ++ factDecls ++ derivedDecls ++ extraDeclarations;
-          frozenIds = prelude.unique (
-            concatMap (d: attrNames domainSets.${d}) (attrNames domainSets)
-            ++ concatMap (
-              d: if d.promote or null == null then d.relata else builtins.attrValues d.relata
-            ) allDecls
-          );
+          frozenIds = prelude.unique (concatMap (d: attrNames domainSets.${d}) (attrNames domainSets));
 
           prog = builtins.seq _checkNoDupRules (rulesLib.program frozenIds allDecls);
           mdl = modelling.model {
@@ -1163,20 +1151,6 @@ let
             throw "gen-program.aggregate: missing bound for group '${groupName}'"
         else
           throw "gen-program.aggregate: `bound` must be an integer or an attrset mapping group names to integers";
-      cmp =
-        op: lhs: rhs:
-        if op == "<" then
-          lhs < rhs
-        else if op == "<=" then
-          lhs <= rhs
-        else if op == ">" then
-          lhs > rhs
-        else if op == ">=" then
-          lhs >= rhs
-        else if op == "==" then
-          lhs == rhs
-        else
-          lhs != rhs;
       fromInterval =
         lo: hi:
         let
@@ -1233,12 +1207,7 @@ let
           let
             exactVal = aggRecord.${comparison.measure};
           in
-          if exactVal == null then
-            "false"
-          else if cmp comparison.op exactVal boundVal then
-            "true"
-          else
-            "false"
+          if exactVal == null then "false" else fromInterval exactVal exactVal
         else if comparison.measure == "count" then
           fromInterval aggRecord.countBounds.min aggRecord.countBounds.max
         else if comparison.measure == "sum" then
@@ -1253,11 +1222,19 @@ let
       model,
       withheldSet,
       byGroup,
+      checkMemberAtom,
       comparison,
     }:
     g:
     let
-      members = byGroup.${g} or [ ];
+      members = dedupTuples (byGroup.${g} or [ ]);
+      _checkGroupAtoms = all (
+        t:
+        if checkMemberAtom t then
+          true
+        else
+          throw "gen-program.aggregate: tuple (${toJSON t.group}, ${toJSON t.member}) references unknown atom '${t.atom}'"
+      ) members;
       classified = map (
         t:
         let
@@ -1276,7 +1253,7 @@ let
               "false";
         in
         t // { inherit state; }
-      ) members;
+      ) (builtins.seq _checkGroupAtoms members);
 
       defTrue = filter (c: c.state == "true") classified;
       undefs = filter (c: c.state == "undefined") classified;
@@ -1349,13 +1326,11 @@ let
       {
         name = "gen-program.aggregate";
         required = [
+          "source"
           "groups"
           "tuples"
         ];
         optional = [
-          "source"
-          "program"
-          "model"
           "comparison"
         ];
         open = true;
@@ -1363,22 +1338,22 @@ let
       (
         args:
         let
-          source = args.source or null;
-          program =
-            if args ? program then
-              args.program
-            else if source != null && source ? program then
-              source.program
+          inherit (args) source groups tuples;
+          _sourceOk =
+            if
+              !(
+                isAttrs source
+                && isAttrs (source.program or null)
+                && isList (source.program.atoms or null)
+                && isAttrs (source.model or null)
+                && isList (source.model.withheldAtoms or null)
+                && isBool (source.model.complete or null)
+              )
+            then
+              throw "gen-program.aggregate: `source` must be a `relationalProgram` result"
             else
-              throw "gen-program.aggregate: missing `program` (or `source`)";
-          model =
-            if args ? model then
-              args.model
-            else if source != null && source ? model then
-              source.model
-            else
-              throw "gen-program.aggregate: missing `model` (or `source`)";
-          inherit (args) groups tuples;
+              true;
+          inherit (builtins.seq _sourceOk source) program model;
           comparison = args.comparison or null;
           _checkGroups =
             if !isList groups || !all isString groups then
@@ -1386,17 +1361,21 @@ let
             else
               true;
           groupSet = builtins.seq _checkGroups (prelude.genAttrs groups (_: true));
-          _checkProgModel =
-            if !(isAttrs program && isList (program.atoms or null)) then
-              throw "gen-program.aggregate: `program` must carry `atoms` list"
-            else if
-              !(isAttrs model && isList (model.withheldAtoms or null) && isBool (model.complete or null))
-            then
-              throw "gen-program.aggregate: `model` must be a gen-program model record"
+          _checkTuplesList =
+            if !isList tuples then
+              throw "gen-program.aggregate: `tuples` must be a list"
             else
-              true;
-          programAtomSet = builtins.seq _checkProgModel (prelude.genAttrs program.atoms (_: true));
-          meta = if source != null && source ? _relationalMeta then source._relationalMeta else null;
+              all (
+                t:
+                if !(isAttrs t && isString (t.group or null)) then
+                  throw "gen-program.aggregate: each tuple must carry string `group`"
+                else if !(groupSet ? ${t.group}) then
+                  throw "gen-program.aggregate: tuple (${toJSON t.group}, ${toJSON (t.member or null)}) references undeclared group '${t.group}'"
+                else
+                  true
+              ) tuples;
+          programAtomSet = prelude.genAttrs program.atoms (_: true);
+          meta = source._relationalMeta or null;
           isDeclaredRelTuple =
             rel: ids:
             if meta == null then
@@ -1421,41 +1400,29 @@ let
                   in
                   isString id && (meta.domainSets.${d} ? ${id})
                 ) (genList (i: i) (length sig));
-          uniqueTuples = dedupTuples tuples;
-          _checkTuples = all (
+          checkMemberAtom =
             t:
-            if !(groupSet ? ${t.group}) then
-              throw "gen-program.aggregate: tuple (${toJSON t.group}, ${toJSON t.member}) references undeclared group '${t.group}'"
-            else if
-              !(
-                if t ? rel then
-                  if meta != null then isDeclaredRelTuple t.rel t.args else programAtomSet ? ${t.atom}
-                else
-                  programAtomSet ? ${t.atom}
-              )
-            then
-              throw "gen-program.aggregate: tuple (${toJSON t.group}, ${toJSON t.member}) references unknown atom '${t.atom}'"
+            if t ? rel then
+              if meta != null then isDeclaredRelTuple t.rel t.args else programAtomSet ? ${t.atom}
             else
-              true
-          ) uniqueTuples;
+              programAtomSet ? ${t.atom};
 
           withheldSet = prelude.genAttrs model.withheldAtoms (_: true);
-          byGroup = groupBy (t: t.group) uniqueTuples;
+          byGroup = groupBy (t: t.group) (builtins.seq _checkTuplesList tuples);
         in
-        builtins.seq _checkTuples (
-          listToAttrs (
-            map (g: {
-              name = g;
-              value = foldGroup {
-                inherit
-                  model
-                  withheldSet
-                  byGroup
-                  comparison
-                  ;
-              } g;
-            }) groups
-          )
+        listToAttrs (
+          map (g: {
+            name = g;
+            value = foldGroup {
+              inherit
+                model
+                withheldSet
+                byGroup
+                checkMemberAtom
+                comparison
+                ;
+            } g;
+          }) groups
         )
       );
 in

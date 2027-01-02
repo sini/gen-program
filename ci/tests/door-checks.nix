@@ -173,26 +173,26 @@ let
     };
     aggregate = {
       required = [
+        "source"
         "groups"
         "tuples"
       ];
       optional = [
-        "source"
-        "program"
-        "model"
         "comparison"
       ];
       good = {
-        program = {
-          atoms = [ ];
-          rules = [ ];
-        };
-        model = {
-          withheldAtoms = [ ];
-          complete = true;
-          resolve = _: {
-            flag = "T";
-            included = false;
+        source = {
+          program = {
+            atoms = [ ];
+            rules = [ ];
+          };
+          model = {
+            withheldAtoms = [ ];
+            complete = true;
+            resolve = _: {
+              flag = "T";
+              included = false;
+            };
           };
         };
         groups = [ ];
