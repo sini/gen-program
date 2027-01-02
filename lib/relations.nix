@@ -1009,7 +1009,25 @@ let
                 }
             else
               let
-                d = rulesLib.declarationRecord rawD;
+                _posList =
+                  if !(rawD ? pos) || isList rawD.pos then
+                    true
+                  else
+                    throw "gen-program.relationalProgram: extraDeclaration `pos` must be a list";
+                _negList =
+                  if !(rawD ? neg) || isList rawD.neg then
+                    true
+                  else
+                    throw "gen-program.relationalProgram: extraDeclaration `neg` must be a list";
+                normPos = builtins.seq _posList (map normalizeExtraLit (rawD.pos or [ ]));
+                normNeg = builtins.seq _negList (map normalizeExtraLit (rawD.neg or [ ]));
+                d = rulesLib.declarationRecord (
+                  rawD
+                  // {
+                    pos = normPos;
+                    neg = normNeg;
+                  }
+                );
                 hits = filter (rk: atomMatchesRelKey rk d.head) allRelKeys;
               in
               if hits != [ ] then
@@ -1181,16 +1199,22 @@ let
         )
       ) (builtins.seq _isList tuples);
       grouped = groupBy (x: x.key) keyed;
+      uniqueByMember = map (
+        k:
+        let
+          xs = grouped.${k};
+          first = (head xs).tuple;
+          conflict = any (x: x.tuple.atom != first.atom || x.tuple.value != first.value) (tail xs);
+        in
+        if conflict then throw "gen-program.aggregate: conflicting duplicate tuple for key ${k}" else first
+      ) (attrNames grouped);
+      byAtom = groupBy (t: t.atom) uniqueByMember;
+      dupAtoms = filter (a: length byAtom.${a} > 1) (attrNames byAtom);
     in
-    map (
-      k:
-      let
-        xs = grouped.${k};
-        first = (head xs).tuple;
-        conflict = any (x: x.tuple.atom != first.atom || x.tuple.value != first.value) (tail xs);
-      in
-      if conflict then throw "gen-program.aggregate: conflicting duplicate tuple for key ${k}" else first
-    ) (attrNames grouped);
+    if dupAtoms != [ ] then
+      throw "gen-program.aggregate: atom '${head dupAtoms}' in group '${(head uniqueByMember).group}' appears under multiple member names"
+    else
+      uniqueByMember;
 
   evalComparison =
     comparison: groupName: aggRecord:
@@ -1536,17 +1560,27 @@ let
             }) groups
           );
         in
-        groupResults
+        {
+          groups = groupResults;
+        }
         // (
-          if comparison == null || (groupSet ? facts) then
+          if comparison == null then
             { }
           else
             {
-              facts = domain: {
-                signature = [ domain ];
-                tuples = map (g: [ g ]) (filter (g: groupResults.${g}.decision == "true") groups);
-                undefined = map (g: [ g ]) (filter (g: groupResults.${g}.decision == "undefined") groups);
-              };
+              facts =
+                domain:
+                let
+                  withheldGroups = filter (g: groupResults.${g}.decision == "withheld") groups;
+                in
+                if withheldGroups != [ ] then
+                  throw "gen-program.aggregate: cannot emit `.facts` while group(s) ${toJSON withheldGroups} have withheld decision"
+                else
+                  {
+                    signature = [ domain ];
+                    tuples = map (g: [ g ]) (filter (g: groupResults.${g}.decision == "true") groups);
+                    undefined = map (g: [ g ]) (filter (g: groupResults.${g}.decision == "undefined") groups);
+                  };
             }
         )
       );

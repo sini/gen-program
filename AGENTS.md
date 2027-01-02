@@ -515,8 +515,9 @@ Current output (verbatim):
 
 - **`relationalProgram`** — `relationalProgram { domains; facts ? []; relations; rules; complete; prior ? null; interpretation ? []; extraDeclarations ? []; }`
   → `{ program; model; declarations; declaredCandidates; atom; }`, grounding finite-domain rules via `builtins.genericClosure` and solving through `program` and `model`.
-- **`aggregate`** — `aggregate { source ? null; program ? source.program; model ? source.model; groups; tuples; comparison ? null; }`
-  → 3-valued `count`/`sum`/`min`/`max` per group with conservative bounds and optional data comparison `{ measure; op; bound; }`.
+- **`aggregate`** — `aggregate { source; groups; tuples; comparison ? null; }`
+  → `{ groups; facts ?; }` with 3-valued `count`/`sum`/`min`/`max` per group, conservative bounds,
+  optional data comparison `{ measure; op; bound; }`, and `.facts <domain>` table export.
 
 ```json
 ["adjudicate","adjudicationOutcomes","admit","aggregate","body","codomainBreaches","ctorNames","declaration","deriveCodomain","emit","flagNames","flags","forEach","groundInstances","instanceDeclarations","mkModel","model","program","relationalProgram","rule","ruleEdges","stableModelBudget","stableModelCriterion","unresolvedRelata"]

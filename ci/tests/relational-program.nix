@@ -343,8 +343,8 @@ in
     test-A-control-no-downstream = {
       expr = {
         q_s1 = tv pq.model (pq.atom "q" [ "s1" ]);
-        count = aggQ.g.count;
-        decision = aggQ.g.decision;
+        count = aggQ.groups.g.count;
+        decision = aggQ.groups.g.decision;
       };
       expected = {
         q_s1 = "F";
@@ -383,7 +383,7 @@ in
           facts = base.facts // {
             over = {
               signature = [ "g" ];
-              tuples = if aggQ.g.decision == "true" then [ [ "g" ] ] else [ ];
+              tuples = if aggQ.groups.g.decision == "true" then [ [ "g" ] ] else [ ];
             };
           };
           prior = pq;
@@ -651,7 +651,7 @@ in
           };
         in
         {
-          inherit (agg.g) status sumBounds decision;
+          inherit (agg.groups.g) status sumBounds decision;
         };
       expected = {
         status = "undefined";
@@ -1572,7 +1572,7 @@ in
             op = ">";
             bound = 0;
           };
-        }).g.decision;
+        }).groups.g.decision;
       expected = "undefined";
     };
 
@@ -1802,8 +1802,232 @@ in
             ];
           };
         in
-        agg.g.sum;
+        agg.groups.g.sum;
       expected = 4;
+    };
+
+    # .facts on true, undefined, and withheld (refused on withheld)
+    test-aggregate-facts-true-and-undefined = {
+      expr =
+        let
+          r = genProgram.relationalProgram {
+            domains = {
+              s = [
+                "s0"
+                "s1"
+              ];
+            };
+            facts = {
+              allS = {
+                signature = [ "s" ];
+                tuples = [
+                  [ "s0" ]
+                  [ "s1" ]
+                ];
+              };
+              seed = {
+                signature = [ "s" ];
+                tuples = [ [ "s0" ] ];
+              };
+            };
+            relations = {
+              a = [ "s" ];
+              b = [ "s" ];
+            };
+            rules = [
+              {
+                name = "a";
+                head = L "a" [ "x" ];
+                pos = [ (L "seed" [ "x" ]) ];
+              }
+              {
+                name = "a2";
+                head = L "a" [ "x" ];
+                pos = [ (L "allS" [ "x" ]) ];
+                neg = [ (L "b" [ "x" ]) ];
+              }
+              {
+                name = "b";
+                head = L "b" [ "x" ];
+                pos = [ (L "allS" [ "x" ]) ];
+                neg = [ (L "a" [ "x" ]) ];
+              }
+            ];
+            complete = true;
+            prior = null;
+          };
+          agg = genProgram.aggregate {
+            source = r;
+            groups = [
+              "g_true"
+              "g_undef"
+            ];
+            tuples = [
+              {
+                group = "g_true";
+                member = "s0";
+                rel = "a";
+                args = [ "s0" ];
+                value = 2;
+              }
+              {
+                group = "g_undef";
+                member = "s1";
+                rel = "a";
+                args = [ "s1" ];
+                value = 2;
+              }
+            ];
+            comparison = {
+              measure = "sum";
+              op = ">=";
+              bound = 1;
+            };
+          };
+        in
+        agg.facts "g";
+      expected = {
+        signature = [ "g" ];
+        tuples = [ [ "g_true" ] ];
+        undefined = [ [ "g_undef" ] ];
+      };
+    };
+
+    test-aggregate-facts-refuses-withheld = {
+      expr = refused (
+        let
+          r = genProgram.relationalProgram {
+            domains = {
+              s = [ "s0" ];
+            };
+            facts = {
+              allS = {
+                signature = [ "s" ];
+                tuples = [ [ "s0" ] ];
+              };
+            };
+            relations = {
+              a = [ "s" ];
+            };
+            rules = [
+              {
+                name = "a";
+                head = L "a" [ "x" ];
+                pos = [ (L "allS" [ "x" ]) ];
+              }
+            ];
+            complete = false;
+            prior = null;
+          };
+          agg = genProgram.aggregate {
+            source = r;
+            groups = [ "g" ];
+            tuples = [
+              {
+                group = "g";
+                member = "s0";
+                rel = "a";
+                args = [ "s0" ];
+                value = 1;
+              }
+            ];
+            comparison = {
+              measure = "count";
+              op = ">=";
+              bound = 1;
+            };
+          };
+        in
+        agg.facts "g"
+      );
+      expected = true;
+    };
+
+    # Group named `facts` stays disjoint from `agg.facts`
+    test-aggregate-group-named-facts-disjoint = {
+      expr =
+        let
+          agg = genProgram.aggregate {
+            source = pq;
+            groups = [ "facts" ];
+            tuples = [
+              {
+                group = "facts";
+                member = "s0";
+                rel = "q";
+                args = [ "s0" ];
+                value = 3;
+              }
+            ];
+            comparison = {
+              measure = "sum";
+              op = ">";
+              bound = 1;
+            };
+          };
+        in
+        {
+          groupSum = agg.groups.facts.sum;
+          table = agg.facts "g";
+        };
+      expected = {
+        groupSum = 3;
+        table = {
+          signature = [ "g" ];
+          tuples = [ [ "facts" ] ];
+          undefined = [ ];
+        };
+      };
+    };
+
+    # Plain extraDeclarations cannot read a declared relation by raw string in `pos`
+    test-refuse-plain-extra-decl-reading-declared-rel-string = {
+      expr = refused (
+        genProgram.relationalProgram (
+          base
+          // {
+            relations = {
+              p = [ "s" ];
+            };
+            extraDeclarations = [
+              {
+                head = "reserve";
+                pos = [ (pq.atom "p" [ "s0" ]) ];
+                relata = [ ];
+              }
+            ];
+            rules = [ ];
+          }
+        )
+      );
+      expected = true;
+    };
+
+    # One atom under two member names in the same group is refused
+    test-refuse-same-atom-two-members = {
+      expr = refused (
+        genProgram.aggregate {
+          source = pq;
+          groups = [ "g" ];
+          tuples = [
+            {
+              group = "g";
+              member = "m1";
+              rel = "q";
+              args = [ "s0" ];
+              value = 1;
+            }
+            {
+              group = "g";
+              member = "m2";
+              rel = "q";
+              args = [ "s0" ];
+              value = 1;
+            }
+          ];
+        }
+      );
+      expected = true;
     };
   };
 }

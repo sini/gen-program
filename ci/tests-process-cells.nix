@@ -367,7 +367,7 @@ let
         };
       };
     in
-    builtins.deepSeq agg agg.g.count;
+    builtins.deepSeq agg agg.groups.g.count;
 in
 {
   # "2 1": told 2, once.

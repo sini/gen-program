@@ -664,12 +664,11 @@ not the settled bulk or its unnegated contested followers.
 
 ## Finite relational programs and aggregates
 
-`relationalProgram` grounds finite-domain relational rules via `builtins.genericClosure` (using a
-unary worklist when each rule has at most one derived positive literal, and a round-by-round
-conjunctive fixpoint otherwise, with no depth cap) and solves the resulting program through
-`program` and `model`. `aggregate` reads a solved `relationalProgram` (or `{ program; model; }`)
-to compute 3-valued `count`, `sum`, `min`, and `max` with conservative bounds and an optional
-data-only comparison. Neither owns a pass driver: who drives passes is `gen-scope` or the caller.
+`relationalProgram` grounds finite-domain relational rules via one semi-naive `builtins.genericClosure`
+fixpoint and solves the resulting program through `program` and `model`. `aggregate` reads a solved
+`relationalProgram` to compute 3-valued `count`, `sum`, `min`, and `max` with conservative bounds
+and an optional data-only comparison. Neither owns a pass driver: who drives passes is `gen-scope`
+or the caller.
 
 ```nix
 let
@@ -697,29 +696,36 @@ let
     comparison = { measure = "sum"; op = ">"; bound = 1; };
   };
 in
-agg.g # { group = "g"; status = "exact"; count = 1; sum = 2; min = 2; max = 2; decision = "true"; ... }
+agg.groups.g # { group = "g"; status = "exact"; count = 1; sum = 2; min = 2; max = 2; decision = "true"; ... }
 ```
 
-- **Declared relations**: `facts` (given tables, keyed by string or opaque tagged attrset, never
-  parsed) and `relations` (derived relation signatures over `domains`).
-- **Groups and comparisons**: `aggregate` evaluates over an explicit finite `groups` list and
-  evaluates `comparison = { measure = "count"|"sum"|"min"|"max"; op = "<"|"<="|">"|">="|"=="|"!="; bound; }`
+- **Declared relations and `undefined` in `facts`**: `facts` (given tables, keyed by string or
+  opaque tagged attrset, never parsed) accept `undefined` tuples alongside `tuples` (`true`), and
+  `prior` hands them on so later passes preserve undecided facts without `interpretation`. `relations`
+  declares derived relation signatures over `domains`.
+- **Groups, comparisons, and `.facts`**: `aggregate` returns `{ groups; facts ?; }`, evaluating
+  over an explicit finite `groups` list and `comparison = { measure = "count"|"sum"|"min"|"max"; op = "<"|"<="|">"|">="|"=="|"!="; bound; }`
   purely as data (where `bound` is an integer or an attrset mapping each group name to an integer).
+  `agg.facts <domain>` returns `{ signature = [ <domain> ]; tuples; undefined; }` for feeding a
+  later `relationalProgram`'s `facts`, and refuses by name if any group's decision is `"withheld"`.
 - **What `undefined` means**: in `relationalProgram`, an atom whose well-founded verdict is
   `"undefined"` (`flag = "U"`); in `aggregate`, a group whose `status` is `"undefined"` (some
   member atom is `"undefined"`), or whose `decision` straddles `bound` across `countBounds` /
-  `sumBounds` (or `min` / `max` under uncertainty).
+  `sumBounds` / `minBounds` / `maxBounds`.
 - **What is refused** (catchably, by name): unknown domains or domain elements; colliding fact and
-  derived relations; rules targeting fact or `prior`-frozen relations; re-declaring `prior`
-  relations in `facts` or `relations`; unknown relations or wrong arities; constants outside their
-  domain; unbound head or negated variables; variables across mismatched domains; duplicate rules;
-  `extraDeclarations` targeting frozen or fact relations or carrying wrong arity / out-of-domain args;
-  unresolved relata in `extraDeclarations`; string-encoded `atom` / `head` for declared relations
-  (use `{ rel; args; }`); undeclared groups; unknown atoms or ambiguous tuples carrying both `atom`
-  and `{ rel; args; }`; non-integer tuple weights; conflicting duplicate `(group, member)` tuples;
-  and missing or non-integer group bounds.
-- **Scaling note**: recursion over two derived literals stays quadratic in `gen-scope`'s own
-  rounds whatever is grounded.
+  derived relations; overlapping `tuples` and `undefined` in `facts`; rules targeting fact or
+  `prior`-frozen relations; re-declaring `prior` relations in `facts` or `relations`; unknown
+  relations or wrong arities; constants outside their domain; unbound head or negated variables;
+  variables across mismatched domains; duplicate rules; `extraDeclarations` targeting frozen or
+  fact relations or carrying wrong arity / out-of-domain args; unresolved relata in
+  `extraDeclarations`; string-encoded `atom` / `head` / literal strings for declared relations (use
+  `{ rel; args; }`); undeclared groups; unknown atoms or ambiguous tuples carrying both `atom` and
+  `{ rel; args; }`; one atom under multiple member names in a group; non-integer tuple weights;
+  conflicting duplicate `(group, member)` tuples; missing or non-integer group bounds; and
+  `.facts` while any group decision is `"withheld"`.
+- **Scaling note**: grounding is linear in thunks; one verdict over a relation with two derived
+  literals is still quadratic in `gen-scope`'s own rounds, and so is a chain with one such
+  unrelated rule beside it.
 
 ## What it does not do, and does not claim
 
