@@ -909,16 +909,6 @@ let
           ) (attrNames given);
       };
   };
-  priorHeld = was.held;
-  missingHeld = builtins.filter (k: !(unheard.held ? ${k}) && !(apps ? ${k})) (attrNames priorHeld);
-  checkMissingHeld =
-    if missingHeld == [ ] then
-      true
-    else
-      let
-        b = builtins.head priorHeld.${builtins.head missingHeld};
-      in
-      throw "${who}: '${b.policy}' at '${b.at}' was held in `prior` and is neither held nor applied here";
 in
 # A refusal is handed back as it is, also to a caller who goes on calling.
 if prior.refused or false then
@@ -931,7 +921,27 @@ else
   builtins.seq
     (
       (added == [ ] || bridge.apart (attrValues was.apps ++ added))
-      && (!(names ? pending) || ((!(was ? held) || checkMissingHeld) && unheard.checked))
+      && (
+        !(names ? pending)
+        || (
+          (
+            !(was ? held)
+            || (
+              let
+                missing = builtins.filter (k: !(unheard.held ? ${k}) && !(apps ? ${k})) (attrNames was.held);
+              in
+              missing == [ ]
+              || (
+                let
+                  b = builtins.head was.held.${builtins.head missing};
+                in
+                throw "${who}: '${b.policy}' at '${b.at}' was held in `prior` and is neither held nor applied here"
+              )
+            )
+          )
+          && unheard.checked
+        )
+      )
     )
     {
       settled = views == [ ];

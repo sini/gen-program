@@ -481,71 +481,79 @@ let
           || throw "${who}: '${h}' names two different facts: ${builtins.concatStringsSep " and " shapes}, from the firings ${builtins.concatStringsSep ", " g}"
         )
       ) (builtins.attrValues byDeclHead);
-      pendingApart = builtins.all (
-        p:
-        (
-          !(abHeads ? ${p.head})
-          || throw "${who}: '${p.head}' is named both as `pending.fact` for '${p.policy}' at '${p.at}' and as an abnormality; one atom is one fact"
-        )
-        && (
-          !(coordinates ? ${p.head})
-          || throw "${who}: '${p.head}' is named both as `pending.fact` for '${p.policy}' at '${p.at}' and as a coordinate; one atom is one fact"
-        )
-        && (
-          !(byDeclHead ? ${p.head})
-          || builtins.all (
-            id: views != null && views.unknown or null != null && views.unknown ? ${id}
-          ) byDeclHead.${p.head}
-          || throw "${who}: '${p.head}' is named both as `pending.fact` for '${p.policy}' at '${p.at}' and as a conclusion; one atom is one fact"
-        )
-      ) (if views == null then [ ] else views.heads or [ ]);
     in
-    builtins.seq (byHead && coordinatesApart && conclusionsApart && pendingApart) {
-      declarations =
-        (
-          if views == null then
-            builtins.attrValues decls
-          else
-            # A declaration for each view a firing came from and each way that view can be right.
-            let
-              waysOf =
-                if views ? mayComeAny then
-                  x:
-                  let
-                    extra = views.mayComeAny x;
-                    ws = views.ways x;
-                  in
-                  if extra == [ ] then ws else map (w: extra ++ w) ws
-                else
-                  views.ways;
-            in
-            concatMap (
-              r:
-              let
-                when = whenOf r;
-              in
-              if views.unknown or null != null && views.unknown ? ${r.id} then
-                map (
-                  way:
-                  decls.${r.id}
-                  // {
-                    when = tm.all (
-                      [
-                        when
-                        (tm.has "gen-program:open")
-                      ]
-                      ++ way
-                    );
-                  }
-                ) (waysOf r.x)
-              else
-                map (way: decls.${r.id} // { when = tm.all ([ when ] ++ way); }) (waysOf r.x)
-            ) (builtins.concatLists (builtins.attrValues byId))
-            ++ (if hasCoordinate then views.supplied coordinate else [ ])
+    builtins.seq
+      (
+        byHead
+        && coordinatesApart
+        && conclusionsApart
+        && (
+          views == null
+          || !(views ? heads)
+          || builtins.all (
+            p:
+            (
+              !(abHeads ? ${p.head})
+              || throw "${who}: '${p.head}' is named both as `pending.fact` for '${p.policy}' at '${p.at}' and as an abnormality; one atom is one fact"
+            )
+            && (
+              !(coordinates ? ${p.head})
+              || throw "${who}: '${p.head}' is named both as `pending.fact` for '${p.policy}' at '${p.at}' and as a coordinate; one atom is one fact"
+            )
+            && (
+              !(byDeclHead ? ${p.head})
+              || builtins.all (id: views.unknown or null != null && views.unknown ? ${id}) byDeclHead.${p.head}
+              || throw "${who}: '${p.head}' is named both as `pending.fact` for '${p.policy}' at '${p.at}' and as a conclusion; one atom is one fact"
+            )
+          ) views.heads
         )
-        ++ supplied;
-      firings = builtins.mapAttrs (id: f: f.view // { head = decls.${id}.head; }) firings;
-    };
+      )
+      {
+        declarations =
+          (
+            if views == null then
+              builtins.attrValues decls
+            else
+              # A declaration for each view a firing came from and each way that view can be right.
+              let
+                waysOf =
+                  if views ? mayComeAny then
+                    x:
+                    let
+                      extra = views.mayComeAny x;
+                      ws = views.ways x;
+                    in
+                    if extra == [ ] then ws else map (w: extra ++ w) ws
+                  else
+                    views.ways;
+              in
+              concatMap (
+                r:
+                let
+                  when = whenOf r;
+                in
+                if views.unknown or null != null && views.unknown ? ${r.id} then
+                  map (
+                    way:
+                    decls.${r.id}
+                    // {
+                      when = tm.all (
+                        [
+                          when
+                          (tm.has "gen-program:open")
+                        ]
+                        ++ way
+                      );
+                    }
+                  ) (waysOf r.x)
+                else
+                  map (way: decls.${r.id} // { when = tm.all ([ when ] ++ way); }) (waysOf r.x)
+              ) (builtins.concatLists (builtins.attrValues byId))
+              ++ (if hasCoordinate then views.supplied coordinate else [ ])
+          )
+          ++ supplied;
+        firings = builtins.mapAttrs (id: f: f.view // { head = decls.${id}.head; }) firings;
+      };
 in
 {
   # A keyed record: two configuration operands with no natural order, `fact` and `abnormal` required. Closed: one
