@@ -428,7 +428,8 @@ let
     let
       # What `instanceDeclarations` marked: an absence that no atom names, or who has not been heard.
       marked = builtins.filter (d: d ? __unnamedAbsence || d ? __pending) declarations;
-      unresolved = unresolvedRelata frozen declarations;
+      clean = if marked == [ ] then declarations else declarations;
+      unresolved = unresolvedRelata frozen clean;
     in
     if unresolved != [ ] then
       throw "gen-program: ${quoteAll unresolved} is not in the frozen set handed to this pass, so it does not resolve. A pass may name only relata that a strictly earlier pass has settled: hand it that pass's result as `frozen`, or move the rule into a later pass."
