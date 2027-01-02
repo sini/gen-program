@@ -747,6 +747,131 @@ in
       };
     };
 
+    # Public `adjudicate` door handed an incomplete (`complete = false`) or mismatched model whose
+    # `trueAtoms` omits derived negated atoms must still fail closed and refuse a program with no
+    # stable model.
+    test-adjudicate-door-refuses-no-stable-model-on-incomplete-or-mismatched-model =
+      let
+        progIncomplete =
+          genProgram.program
+            [ ]
+            [
+              {
+                head = "x";
+                neg = [ "y" ];
+                relata = [ ];
+              }
+              {
+                head = "z";
+                neg = [ "x" ];
+                relata = [ ];
+              }
+              {
+                head = "r";
+                neg = [ "r" ];
+                relata = [ ];
+              }
+              {
+                head = "r";
+                pos = [ "z" ];
+                relata = [ ];
+              }
+            ];
+        incompleteModel = genProgram.model {
+          program = progIncomplete;
+          interpretation = [ ];
+          complete = false;
+          prior = null;
+        };
+        progMismatched =
+          genProgram.program
+            [ ]
+            [
+              {
+                head = "z";
+                neg = [ "x" ];
+                relata = [ ];
+              }
+              {
+                head = "r";
+                neg = [ "r" ];
+                relata = [ ];
+              }
+              {
+                head = "r";
+                pos = [ "z" ];
+                relata = [ ];
+              }
+            ];
+      in
+      {
+        expr = {
+          incompleteTrue = incompleteModel.trueAtoms;
+          incompleteOutcome =
+            (genProgram.adjudicate {
+              program = progIncomplete;
+              model = incompleteModel;
+              interpretation = [ ];
+            }).outcome;
+          mismatchedOutcome =
+            (genProgram.adjudicate {
+              program = progMismatched;
+              model = {
+                trueAtoms = [ ];
+                undefinedAtoms = [ "r" ];
+              };
+              interpretation = [
+                {
+                  atom = "x";
+                  verdict = "true";
+                }
+              ];
+            }).outcome;
+        };
+        expected = {
+          incompleteTrue = [ ];
+          incompleteOutcome = "refused";
+          mismatchedOutcome = "refused";
+        };
+      };
+
+    # A carried-true atom enabling a self-negating rule (`p :- x, not p`) has no stable model and
+    # must be refused; an unseeded `leastModel { }` drops `x` and falsely admits it.
+    test-carried-true-premise-enabling-self-negation-is-refused =
+      let
+        m = genProgram.model {
+          program =
+            genProgram.program
+              [ ]
+              [
+                {
+                  head = "p";
+                  pos = [ "x" ];
+                  neg = [ "p" ];
+                  relata = [ ];
+                }
+              ];
+          interpretation = [
+            {
+              atom = "x";
+              verdict = "true";
+            }
+          ];
+          complete = true;
+          prior = null;
+        };
+      in
+      {
+        expr = {
+          inherit (m.adjudication) outcome contested searched;
+        };
+        expected = {
+          outcome = "refused";
+          contested = 1;
+          searched = true;
+        };
+      };
+
     # Witness publication is an open ruling question and stays unpublished.
     test-adjudication-does-not-publish-witness = {
       expr = hasStable.adjudication ? witness;

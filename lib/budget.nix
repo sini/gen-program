@@ -51,9 +51,9 @@
 # Unnegated contested atoms (positive followers of a negative cycle, or unnegated carried atoms)
 # no longer enter the exponent: at 256 contested atoms with 2 negated, refusal tests 4 candidates
 # (48,623 thunks, 2.69 MB, 0.06 s); at 256 contested with 8 negated, refusal tests 256 candidates
-# (962,561 thunks, 50.18 MB, 0.32 s). Where every contested atom is negated (`unstable`), checking
-# agreement on the negated set saves ~19% thunks over full-attrset equality (`16.7M` vs `20.6M`
-# at u=16) without shifting the 5 s rung.
+# (962,561 thunks, 50.18 MB, 0.32 s). Where every contested atom is negated (`unstable`, g == u = 16),
+# the negated-set check runs at 16,714,785 thunks against main's 16,583,687 (+0.8%) without shifting
+# the 5 s rung.
 #
 # ★ THE CRITERION IS READ AGAINST THE WORST READING, NOT THE BEST. u=16 stays under 5 s on all
 # five readings (worst 3.05 s); u=17 exceeds 5 s on all five (best 6.16 s).

@@ -187,18 +187,22 @@ let
       posSet = prelude.genAttrs (scope.Pos interpretation) (_: true);
 
       # Only contested atoms that occur in some rule's `neg` can change `scope.reduct program guess`:
-      # every other atom's membership in a stable model is determined by the least model of the
-      # reduct. By VGRS Corollary 5.7 (and deflationary interpreted WFS), every stable model M of
-      # `P′` satisfies `trueAtoms ⊆ M ⊆ trueAtoms ∪ undefinedAtoms`, so M agrees automatically with
-      # `guess = trueSet ∪ S` (`S ⊆ open`) on every negated atom outside `open` (`trueAtoms` stay in
-      # M; `falseAtoms` stay out). Thus `M = lfp_{⊇Pos(I)} T_{P/guess}` is a stable model of `P′`
-      # iff M agrees with `guess` on `open`.
+      # every other atom's membership in a stable model is determined by `lfp_{⊇Pos(I)} T_{P/guess}`.
+      # By VGRS Corollary 5.7 (and deflationary interpreted WFS), for a finished well-founded model
+      # of `P′` solved under `interpretation`, every stable model M satisfies
+      # `trueAtoms ⊆ M ⊆ trueAtoms ∪ undefinedAtoms`, so `guess = trueSet ∪ S` (`S ⊆ open`) agrees
+      # with M outside `open` automatically. That assumption does NOT hold when the public
+      # `adjudicate` door is handed a `complete = false` model (whose `trueAtoms` omits withheld
+      # derived atoms) or a model solved under a different interpretation. Checking `open` first and
+      # then all `negatedNames` enforces `P/m == P/guess` directly without trusting `model.trueAtoms`,
+      # so the door fails closed and an unseeded `leastModel` cannot hide behind `open`.
       #
       # Bit j of the candidate index selects negated contested atom j. `bitAnd` against a
       # precomputed power table keeps the selection flat — Nix publishes no shift builtin, and a
       # per-candidate exponentiation would put a fold inside a fold for a value that does not
       # change.
       negated = prelude.genAttrs (prelude.concatMap (r: r.neg) program.rules) (_: true);
+      negatedNames = builtins.attrNames negated;
       open = builtins.filter (a: negated ? ${a}) undefined;
       guesses = prelude.length open;
       powers = prelude.genList pow2 guesses;
@@ -225,7 +229,9 @@ let
           let
             guess = candidateAt acc.index;
             m = modelOf guess;
-            stable = builtins.all (a: (m ? ${a}) == (guess ? ${a})) open;
+            stable =
+              builtins.all (a: (m ? ${a}) == (guess ? ${a})) open
+              && builtins.all (a: (m ? ${a}) == (guess ? ${a})) negatedNames;
           in
           {
             found = stable;
@@ -243,6 +249,8 @@ let
         witness = { };
       } (prelude.genList (i: i) (pow2 guesses));
     in
+    # `contested` on every outcome reports `|undefinedAtoms|` (all contested atoms); the budget
+    # compares `guesses` (the negated contested count `|open|`) against `budget.negatedContested`.
     if contested == 0 then
       {
         inherit criterion contested;
@@ -256,7 +264,7 @@ let
       {
         inherit criterion contested;
         outcome = "not-evaluated";
-        reason = "the well-founded model is PARTIAL and the negated contested count exceeds the derived budget, so the criterion was not evaluated on this program — this states an ABSENCE of adjudication and is never an admission";
+        reason = "the well-founded model is PARTIAL and the negated contested count exceeds the derived budget (contested reports all undefined atoms), so the criterion was not evaluated on this program — this states an ABSENCE of adjudication and is never an admission";
         ground = "the budget recorded beside this construction, with its derivation";
         searched = false;
         candidatesTested = 0;
