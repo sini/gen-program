@@ -86,8 +86,8 @@ let
       }) k
     )).adjudication;
 
-  # PAST THE BUDGET: one contested atom more than the derived figure admits. The count is read
-  # FROM the library, so this fixture tracks a re-derivation instead of going stale beside it.
+  # PAST THE BUDGET: one negated contested atom more than the derived figure admits. The count is
+  # read FROM the library, so this fixture tracks a re-derivation instead of going stale beside it.
   overBudget = modelOf (
     prelude.genList (i: {
       head = "q${toString i}";
@@ -95,6 +95,235 @@ let
       relata = [ ];
     }) (genProgram.stableModelBudget.contested + 1)
   );
+
+  # ── NEGATED-CONTESTED GUESSING FIXTURES ──
+  # More contested atoms than `budget.contested` (19 > 16), only 2 negated: must adjudicate
+  # (`admitted`, 2 candidates) rather than `not-evaluated`, while keeping `contested = 19`.
+  manyContestedFewNegated = modelOf (
+    [
+      {
+        head = "a";
+        neg = [ "b" ];
+        relata = [ ];
+      }
+      {
+        head = "b";
+        neg = [ "a" ];
+        relata = [ ];
+      }
+    ]
+    ++ prelude.genList (i: {
+      head = "f${toString i}";
+      pos = [ (if i == 0 then "a" else "f${toString (i - 1)}") ];
+      relata = [ ];
+    }) 17
+  );
+
+  # Odd 3-cycle + 16 unnegated positive followers: 19 contested, 3 negated -> refused in 2^3 = 8
+  # candidates (never `not-evaluated` and never `admitted`).
+  oddCycleManyFollowers = modelOf (
+    [
+      {
+        head = "p0";
+        neg = [ "p1" ];
+        relata = [ ];
+      }
+      {
+        head = "p1";
+        neg = [ "p2" ];
+        relata = [ ];
+      }
+      {
+        head = "p2";
+        neg = [ "p0" ];
+        relata = [ ];
+      }
+    ]
+    ++ prelude.genList (i: {
+      head = "g${toString i}";
+      pos = [ (if i == 0 then "p0" else "g${toString (i - 1)}") ];
+      relata = [ ];
+    }) 16
+  );
+
+  # Stable model exists ONLY through an atom (`x`) that is contested and NEVER negated:
+  # `x :- a` feeds `w :- x`, and `p :- not p, not w` rules out `{b}` so `{a, x, w}` is unique.
+  onlyViaUnnegatedContested = modelOf [
+    {
+      head = "a";
+      neg = [ "b" ];
+      relata = [ ];
+    }
+    {
+      head = "b";
+      neg = [ "a" ];
+      relata = [ ];
+    }
+    {
+      head = "x";
+      pos = [ "a" ];
+      relata = [ ];
+    }
+    {
+      head = "w";
+      pos = [ "x" ];
+      relata = [ ];
+    }
+    {
+      head = "p";
+      neg = [
+        "p"
+        "w"
+      ];
+      relata = [ ];
+    }
+  ];
+
+  # Unnegated contested atoms `x` and `y` positively trigger self-denials on BOTH branches -> no
+  # stable model (`refused`).
+  unnegatedContestedKillsBoth = modelOf [
+    {
+      head = "a";
+      neg = [ "b" ];
+      relata = [ ];
+    }
+    {
+      head = "b";
+      neg = [ "a" ];
+      relata = [ ];
+    }
+    {
+      head = "x";
+      pos = [ "a" ];
+      relata = [ ];
+    }
+    {
+      head = "y";
+      pos = [ "b" ];
+      relata = [ ];
+    }
+    {
+      head = "p";
+      pos = [ "x" ];
+      neg = [ "p" ];
+      relata = [ ];
+    }
+    {
+      head = "q";
+      pos = [ "y" ];
+      neg = [ "q" ];
+      relata = [ ];
+    }
+  ];
+
+  # Atom `x` contested in component 1 (`a`/`b` -> `x`) and NEGATED in component 2 (`p :- not p, not x`):
+  # must still be guessed (admitting `{a, x}`); blocking both `x` and `y` refuses.
+  crossComponentNegatedAdmitted = modelOf [
+    {
+      head = "a";
+      neg = [ "b" ];
+      relata = [ ];
+    }
+    {
+      head = "b";
+      neg = [ "a" ];
+      relata = [ ];
+    }
+    {
+      head = "x";
+      pos = [ "a" ];
+      relata = [ ];
+    }
+    {
+      head = "p";
+      neg = [
+        "p"
+        "x"
+      ];
+      relata = [ ];
+    }
+  ];
+
+  crossComponentNegatedRefused = modelOf [
+    {
+      head = "a";
+      neg = [ "b" ];
+      relata = [ ];
+    }
+    {
+      head = "b";
+      neg = [ "a" ];
+      relata = [ ];
+    }
+    {
+      head = "x";
+      pos = [ "a" ];
+      relata = [ ];
+    }
+    {
+      head = "y";
+      pos = [ "b" ];
+      relata = [ ];
+    }
+    {
+      head = "p";
+      neg = [
+        "p"
+        "x"
+      ];
+      relata = [ ];
+    }
+    {
+      head = "q";
+      neg = [
+        "q"
+        "y"
+      ];
+      relata = [ ];
+    }
+  ];
+
+  # Carried undefined atom that is never negated (`guesses = 0`, `contested = 2`) vs negated in P.
+  carriedUnnegated = genProgram.model {
+    prior = null;
+    program =
+      genProgram.program
+        [ ]
+        [
+          {
+            head = "z";
+            pos = [ "c" ];
+            relata = [ ];
+          }
+        ];
+    interpretation = [
+      {
+        atom = "c";
+        verdict = "undefined";
+      }
+    ];
+    complete = true;
+  };
+  carriedNegated = genProgram.model {
+    prior = null;
+    program =
+      genProgram.program
+        [ ]
+        [
+          {
+            head = "a";
+            neg = [ "c" ];
+            relata = [ ];
+          }
+        ];
+    interpretation = [
+      {
+        atom = "c";
+        verdict = "undefined";
+      }
+    ];
+    complete = true;
+  };
 
   # ── AXIS (i): the two `provenance` states, from the engine's own verified figure ──
   chainOf =
@@ -419,6 +648,109 @@ in
     test-control-the-same-projection-with-the-field-left-on-it-does-survive = {
       expr = (crossBoundary (dataOf total)) ? adjudication;
       expected = true;
+    };
+
+    # ── NEGATED-CONTESTED GUESSING: WRONG PROGRAMS & BUDGET BOUNDARY ──
+    test-many-contested-with-few-negated-adjudicates-and-keeps-contested-count = {
+      expr = {
+        inherit (manyContestedFewNegated.adjudication)
+          outcome
+          contested
+          searched
+          candidatesTested
+          ;
+      };
+      expected = {
+        outcome = "admitted";
+        contested = 19;
+        searched = true;
+        candidatesTested = 2;
+      };
+    };
+
+    test-odd-cycle-with-many-followers-is-refused-in-two-to-the-negated-count = {
+      expr = {
+        inherit (oddCycleManyFollowers.adjudication)
+          outcome
+          contested
+          searched
+          candidatesTested
+          ;
+      };
+      expected = {
+        outcome = "refused";
+        contested = 19;
+        searched = true;
+        candidatesTested = 8;
+      };
+    };
+
+    test-stable-model-only-through-contested-never-negated-atom-is-admitted = {
+      expr = {
+        inherit (onlyViaUnnegatedContested.adjudication) outcome contested searched;
+      };
+      expected = {
+        outcome = "admitted";
+        contested = 5;
+        searched = true;
+      };
+    };
+
+    test-unnegated-contested-atoms-blocking-all-branches-are-refused = {
+      expr = {
+        inherit (unnegatedContestedKillsBoth.adjudication) outcome contested searched;
+      };
+      expected = {
+        outcome = "refused";
+        contested = 6;
+        searched = true;
+      };
+    };
+
+    test-atom-contested-in-one-component-and-negated-in-another-is-guessed = {
+      expr = {
+        admitted = crossComponentNegatedAdmitted.adjudication.outcome;
+        refused = crossComponentNegatedRefused.adjudication.outcome;
+      };
+      expected = {
+        admitted = "admitted";
+        refused = "refused";
+      };
+    };
+
+    test-carried-undefined-atoms-negated-or-not-adjudicate-soundly = {
+      expr = {
+        unnegated = {
+          inherit (carriedUnnegated.adjudication)
+            outcome
+            contested
+            searched
+            candidatesTested
+            ;
+        };
+        negated = {
+          inherit (carriedNegated.adjudication) outcome contested searched;
+        };
+      };
+      expected = {
+        unnegated = {
+          outcome = "admitted";
+          contested = 2;
+          searched = true;
+          candidatesTested = 1;
+        };
+        negated = {
+          outcome = "admitted";
+          contested = 2;
+          searched = true;
+        };
+      };
+    };
+
+    # Witness publication is an open ruling question and stays unpublished.
+    test-adjudication-does-not-publish-witness = {
+      expr = hasStable.adjudication ? witness;
+      expected = false;
     };
   };
 }
