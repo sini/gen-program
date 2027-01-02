@@ -211,6 +211,8 @@ let
         inherit resolve complete;
         # Who was not heard and may stand: `{ policy; at; state; head; … }` each. `[ ]`: nobody can add anything.
         inherit pending;
+        # The rules by the atom they derive, for `demand`. Plain data, and made when it is asked.
+        __rulesByHead = builtins.groupBy (r: r.head) program.rules;
 
         # The rules this record was solved over, as plain data KEYED by the canonical rule's key
         # (`ruleKey` above) — an index, so a NEXT pass handed this record as its `prior` checks it
@@ -273,15 +275,6 @@ let
         # stamp reads the same quantity it read before the parameter existed.
         inherit (solved) provenance condensationDepth;
       }
-      // (
-        if program ? pending then
-          {
-            # The rules by the atom they derive, for `demand`; made when it is asked.
-            __rulesByHead = builtins.groupBy (r: r.head) program.rules;
-          }
-        else
-          { }
-      )
     );
   # Of those who were not heard, `pending` is the ones who may stand in this model.
   mkModelCore =
@@ -419,13 +412,6 @@ let
     }:
     (
       let
-        priorKeys =
-          if prior == null then
-            [ ]
-          else if builtins.isAttrs prior && builtins.isAttrs (prior.rules or null) then
-            builtins.attrNames prior.rules
-          else
-            throw "gen-program.model: `prior` is not a gen-program result record — pass the previous pass's `model` result, or `prior = null` on the first pass";
         solved = scope.solve interpretation program;
         result = mkModelCore {
           inherit solved program complete;
@@ -434,7 +420,14 @@ let
             model = solved;
           };
         };
-        omitted = builtins.filter (k: !(result.rules ? ${k})) priorKeys;
+        omitted = builtins.filter (k: !(result.rules ? ${k})) (
+          if prior == null then
+            [ ]
+          else if builtins.isAttrs prior && builtins.isAttrs (prior.rules or null) then
+            builtins.attrNames prior.rules
+          else
+            throw "gen-program.model: `prior` is not a gen-program result record — pass the previous pass's `model` result, or `prior = null` on the first pass"
+        );
         # A rule of the prior pass that rests on an absence nothing names. Its context may have gained
         # the coordinate since, and no rule of this pass says whether it did.
         carried = prior.unnamedAbsences or { };

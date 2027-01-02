@@ -494,6 +494,31 @@ in
         };
       in
       cell true (builtins.elem "may:lost@p" s.because);
+    # Everybody was heard, and two still strike one another: nobody to apply, and the whole chain is told.
+    test-demand-says-why-where-nobody-is-pending =
+      let
+        m = p.whole {
+          bodies = contest // {
+            inherit clock;
+          };
+          when.clock = t.has (said "x");
+        };
+        d = genProgram.demand m [ (said "calm") ];
+      in
+      cell
+        {
+          apply = [ ];
+          because = [
+            "ab:a@p"
+            "ab:b@p"
+            "says:calm@p"
+            "says:x@p"
+          ];
+        }
+        {
+          inherit (d) apply;
+          because = builtins.sort builtins.lessThan d.because;
+        };
     test-demand-of-a-model-that-holds-nobody = cell {
       apply = [ ];
       because = [ ];

@@ -416,7 +416,7 @@ let
     model: asked:
     let
       flag = atom: (model.resolve atom).flag;
-      rulesOf = model.__rulesByHead or { };
+      rulesOf = model.__rulesByHead;
       open = xs: map (key: { inherit key; }) (filter (a: flag a == "U") xs);
       because = map (x: x.key) (genericClosure {
         startSet = open asked;
