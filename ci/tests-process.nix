@@ -227,12 +227,17 @@
           libSrc=$cleanLib
           for arm in rel-one-join rel-two-joins rel-chain; do
             for n in 64 128 256; do
-              at "$arm" "$n" "null"
+              case $arm in
+                rel-one-join) expect=$((n * 3)) ;;
+                rel-two-joins) expect=$((n * 4)) ;;
+                rel-chain) expect=$((n * 2)) ;;
+              esac
+              at "$arm" "$n" "$expect"
               echo "$arm n=$n: $thunks $calls $primops $bytes thunks / calls / primop calls / bytes"
             done
           done
           for n in 256 512 1024; do
-            at agg-one-group "$n" "null"
+            at agg-one-group "$n" "$n"
             echo "agg-one-group n=$n: $thunks $calls $primops $bytes thunks / calls / primop calls / bytes"
           done
 
