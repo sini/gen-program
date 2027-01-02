@@ -93,11 +93,11 @@ let
       head = "q${toString i}";
       neg = [ "q${toString i}" ];
       relata = [ ];
-    }) (genProgram.stableModelBudget.contested + 1)
+    }) (genProgram.stableModelBudget.negatedContested + 1)
   );
 
   # ── NEGATED-CONTESTED GUESSING FIXTURES ──
-  # More contested atoms than `budget.contested` (19 > 16), only 2 negated: must adjudicate
+  # More contested atoms than `budget.negatedContested` (19 > 16), only 2 negated: must adjudicate
   # (`admitted`, 2 candidates) rather than `not-evaluated`, while keeping `contested = 19`.
   manyContestedFewNegated = modelOf (
     [
@@ -568,7 +568,7 @@ in
     test-past-the-budget-the-field-carries-not-evaluated = {
       expr = {
         inherit (overBudget.adjudication) outcome searched;
-        overBudget = overBudget.adjudication.contested > genProgram.stableModelBudget.contested;
+        overBudget = overBudget.adjudication.contested > genProgram.stableModelBudget.negatedContested;
       };
       expected = {
         outcome = "not-evaluated";
@@ -582,10 +582,10 @@ in
     test-the-budget-carries-its-derivation-and-terms = {
       expr = prelude.sort (a: b: a < b) (prelude.attrNames genProgram.stableModelBudget);
       expected = [
-        "contested"
         "derivation"
         "environment"
         "fixtures"
+        "negatedContested"
         "reDerivationOwedOn"
       ];
     };

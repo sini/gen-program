@@ -1,7 +1,8 @@
 # ORACLES O6 AND O7 — the candidate-space argument, checked against an UNRESTRICTED enumerator.
 #
-# The adjudication walks `trueAtoms ∪ S` for `S ⊆ undefinedAtoms` of the INTERPRETED model, and
-# calls that walk exhaustive. Two steps license it, and only the first is a published result:
+# The adjudication walks the negated-contested projections of `trueAtoms ∪ S` (`S ⊆ undefinedAtoms`)
+# of the INTERPRETED model and derives every remaining atom via `leastModel` of the reduct, calling
+# that walk exhaustive. Three steps license it, and only the first is a published result:
 #
 #   1. THE CRITERION'S OBJECT IS `P′ = P ∪ facts(Pos(I))`, an ORDINARY general logic program — a
 #      fact has no negative body, so it survives every reduct and `lfp T_{(P′)/M}` is exactly
@@ -11,6 +12,9 @@
 #      commits to strictly LESS in BOTH directions. ⇒ the candidate space it induces CONTAINS the
 #      one `P′` induces, so the walk is exhaustive over `P′`'s stable models *a fortiori*, at a
 #      larger-space cost in the SAFE direction.
+#   3. THE REDUCT DEPENDS ONLY ON NEGATED ATOMS. `scope.reduct program M` reads `M` only at atoms
+#      occurring in some rule's `neg`, so guessing only the negated contested atoms and deriving the
+#      rest via `leastModel` of the reduct is exhaustive over stable models.
 #
 # **Step 2 is an argument written in the spec, not a theorem cited.** O6 checks the conclusion
 # against an enumerator that applies NO restriction at all; O7 checks step 2 itself.

@@ -69,9 +69,10 @@
 # program in which `p` is externally true and `p :- not p` is satisfied). **The distinction the
 # gadget could not draw is the distinction between those two `P′`s.**
 # ★★ THE CAVEAT, BECAUSE THE THEOREM IS ABOUT THE ANSWER AND NOT ABOUT REACHING IT: UNDEFINED
-# carries DO raise the contested count, so they can push the adjudication past the budget into
-# `not-evaluated`. **The verdict cannot be corrupted; it can be made unreachable** — a degradation
-# to a named absence rather than to an admission.
+# carries DO raise the contested count, and any carried or reached contested atom standing under a
+# rule's `neg` counts against `budget.negatedContested` and can push the adjudication past the
+# budget into `not-evaluated`. **The verdict cannot be corrupted; it can be made unreachable** — a
+# degradation to a named absence rather than to an admission.
 #
 # ── THE SEARCH SPACE IS RESTRICTED BY A PUBLISHED RESULT PLUS AN ARGUMENT WRITTEN HERE ──
 # Enumerating every total interpretation would be 2^|Herbrand base|. **VGRS Corollary 5.7**: "The
@@ -87,10 +88,13 @@
 # interpreted model induces CONTAINS the one `P′` induces, so walking it is exhaustive over `P′`'s
 # stable models *a fortiori*, at a larger-space cost in the SAFE direction — more candidates
 # tested, never fewer.
-# ⇒ The candidates are `trueAtoms ∪ S` for `S ⊆ undefinedAtoms` of the interpreted model, which is
-# 2^u for u the CONTESTED count, and the enumeration is EXHAUSTIVE over stable models rather than a
-# sample of them. That exhaustiveness is what licenses the `refused` outcome: no candidate stable
-# means no stable model, and not merely none found.
+# ⇒ Corollary 5.7 bounds every stable model to `trueAtoms ∪ S` for `S ⊆ undefinedAtoms` of the
+# interpreted model. Because `scope.reduct program M` reads `M` only at atoms occurring in some
+# rule's `neg`, every remaining atom's membership is fixed by `lfp_{⊇Pos(I)} T_{P/M}` of that
+# reduct: walking `2^g` guesses for `g` the NEGATED CONTESTED count (the subset of `undefinedAtoms`
+# appearing in some rule's `neg`) and deriving the rest via `scope.leastModel` is EXHAUSTIVE over
+# stable models rather than a sample of them. That exhaustiveness is what licenses the `refused`
+# outcome: no candidate stable means no stable model, and not merely none found.
 #
 # ★★ A SECOND WITNESS BESIDE THE PUBLISHED ONE: a differential against an enumerator applying NO
 # restriction at all — the full powerset of the Herbrand base, every total interpretation tested
@@ -248,7 +252,7 @@ let
         searched = false;
         candidatesTested = 0;
       }
-    else if guesses > budget.contested then
+    else if guesses > budget.negatedContested then
       {
         inherit criterion contested;
         outcome = "not-evaluated";
@@ -262,7 +266,7 @@ let
         inherit criterion contested;
         outcome = "admitted";
         reason = "the well-founded model is PARTIAL and a stable model was exhibited within the budget";
-        ground = "Gelfond & Lifschitz stability, tested over the candidate space Van Gelder, Ross & Schlipf 1991 Corollary 5.7 bounds";
+        ground = "Gelfond & Lifschitz stability, tested over the negated-contested projections of the candidate space Van Gelder, Ross & Schlipf 1991 Corollary 5.7 bounds";
         searched = true;
         candidatesTested = final.tested;
       }
@@ -270,8 +274,8 @@ let
       {
         inherit criterion contested;
         outcome = "refused";
-        reason = "the well-founded model is PARTIAL and the candidate space was walked EXHAUSTIVELY within the budget with no stable model found, so the program has none, and a program with no stable model is refused";
-        ground = "Van Gelder, Ross & Schlipf 1991 Corollary 5.7 bounds every stable model to this candidate space, so an exhausted walk is a decision and not a sample";
+        reason = "the well-founded model is PARTIAL and every assignment to the negated contested atoms was walked EXHAUSTIVELY within the budget with no stable model found, so the program has none, and a program with no stable model is refused";
+        ground = "Van Gelder, Ross & Schlipf 1991 Corollary 5.7 bounds every stable model to trueAtoms ∪ S (S ⊆ undefinedAtoms), and the reduct reads only atoms appearing in a rule's neg, so walking all 2^g assignments to the negated contested atoms is exhaustive over stable models — a decision and not a sample";
         searched = true;
         candidatesTested = final.tested;
       };
@@ -402,8 +406,8 @@ in
     checkProgram
     ;
   # Published under names that say WHICH budget and WHICH criterion. A bare `budget` on a library
-  # surface is a number whose axis a reader has to go and find, and this one prices the contested
-  # count and nothing else.
+  # surface is a number whose axis a reader has to go and find, and this one prices the negated
+  # contested count and nothing else.
   stableModelBudget = budget;
   stableModelCriterion = criterion;
   adjudicationOutcomes = outcomeNames;

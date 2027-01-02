@@ -9,12 +9,14 @@
 # figure as one: the figure is a person's reading of this curve against the fleet the library is
 # for, and a threshold written here would be a cost bound wearing a correctness face.
 #
-# ── WHY THE AXIS IS THE CONTESTED COUNT AND NOT THE PROGRAM SIZE ──
+# ── WHY THE AXIS IS THE NEGATED CONTESTED COUNT AND NOT THE PROGRAM SIZE ──
 # The value path is the well-founded model and it is polynomial; nothing on it is measured here.
 # The gate walks candidate interpretations, and Van Gelder, Ross & Schlipf 1991 Corollary 5.7
-# bounds every stable model to `trueAtoms ∪ S` for `S ⊆ undefinedAtoms` — so the walk is 2^u in
-# the CONTESTED count u and flat in everything else. A curve plotted against the Herbrand base
-# would price the wrong axis and would produce a budget that is generous exactly where the cost is.
+# bounds every stable model to `trueAtoms ∪ S` for `S ⊆ undefinedAtoms`; because `reduct` reads a
+# candidate only at atoms occurring in some rule's `neg`, the walk is 2^g in the NEGATED CONTESTED
+# count g (equal to u on `unstable` and `anticorrelated`) and flat/polynomial in everything else. A
+# curve plotted against the Herbrand base would price the wrong axis and would produce a budget
+# that is generous exactly where the cost is.
 #
 # ── THE FOUR FAMILIES, AND WHY THE LAST ONE IS THE CEILING ──
 #
@@ -73,7 +75,7 @@ let
   measuringStableModel = import ../../lib/stable-model.nix {
     inherit prelude scope;
     budget = (import ../../lib/budget.nix) // {
-      contested = headroom;
+      negatedContested = headroom;
     };
   };
   measuring = import ../../lib/model.nix {

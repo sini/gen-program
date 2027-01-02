@@ -162,10 +162,12 @@ every program. The search below decides admissibility only.
 The search space is not a heuristic. Corollary 5.7 — *"The well-founded partial model of P is a
 subset of every stable model of P"* — with Definition 2.4's partial interpretation being *"a
 consistent **set of literals**"* constrains **both signs**: every stable model contains every
-well-founded true atom and excludes every well-founded false one. So the candidates are exactly
-`trueAtoms ∪ S` for `S ⊆ undefinedAtoms`, which is **2^u in the contested count** and exhaustive
-over stable models — and that exhaustiveness is what licenses the `refused` outcome. It is a
-decision, not a sample.
+well-founded true atom and excludes every well-founded false one, bounding every stable model to
+`trueAtoms ∪ S` for `S ⊆ undefinedAtoms`. Because `reduct` reads a candidate only at atoms
+occurring in some rule's `neg`, every remaining atom's membership follows from `leastModel` of that
+reduct, so the search walks only the **`2^g`** assignments to the `g` **negated contested** atoms
+and stays exhaustive over every stable model — which is what licenses the `refused` outcome. It is
+a decision, not a sample.
 
 Stability is tested with gen-scope's own `reduct` and `leastModel`. Nothing here re-implements a
 reduct or a fixpoint.
@@ -592,30 +594,33 @@ excluding is `suppress`, and instantiating is `realize`.
 
 The figure is never a bare number. It is derived from this library's own measured cost curve and
 recorded with its derivation, and `reDerivationOwedOn` names the constructions whose editing owes a
-re-derivation. **This work changed two of the four it named** — the stability test is now seeded
-with `Pos(I)`, and gen-scope's least-model door now takes a starting set — so a re-derivation was
-owed by the budget's own trigger, not as a follow-up.
+re-derivation. **The budget's unit is NEGATED contested atoms (`negatedContested`)**, not total
+`contested` atoms: narrowing candidate enumeration and stability checking in `lib/stable-model.nix`
+to contested atoms occurring in some rule's `neg` triggered `reDerivationOwedOn`, so the curve below
+was re-derived on that construction.
 
 ```bash
 nix eval --impure --json -f ci/bench/coherence-cost.nix at --apply 'f: f "unstable" 16'
 ```
 
-**The worst-case arm** — `unstable`, `u` independent `p :- not p`, no stable model anywhere, so the
-walk is exhaustive and nothing short-circuits:
+**The worst-case arm** — `unstable`, `g` independent `p :- not p`, where every contested atom is
+negated (`g == u`) and no stable model exists, so the walk is exhaustive and nothing short-circuits:
 
-| u      | candidates | wall clock                                                     |
-| ------ | ---------- | -------------------------------------------------------------- |
-| 14     | 16,384     | 0.33 – 0.73 s                                                  |
-| 15     | 32,768     | 1.34 – 1.45 s                                                  |
-| 16     | 65,536     | 1.28 – 1.31 s (five readings)                                  |
-| **17** | 131,072    | **2.57 – 5.12 s** ← exceeds the criterion on its worst of five |
-| 18     | 262,144    | 6.64 – 9.27 s                                                  |
+| g (negated contested) | candidates | wall clock (Nix 2.36.0)                              |
+| --------------------- | ---------- | ---------------------------------------------------- |
+| 14                    | 16,384     | 1.12 – 1.17 s                                        |
+| 15                    | 32,768     | 1.42 – 2.47 s                                        |
+| 16                    | 65,536     | 2.53 – 3.05 s (five uninstrumented readings)         |
+| **17**                | 131,072    | **6.16 – 7.25 s** ← exceeds 5 s on all five readings |
+| 18                    | 262,144    | 16.94 – 21.98 s (with stats)                         |
 
-⇒ **`contested = 16`, re-derived and unmoved.** That is a result rather than a non-event: the
-seeded fixpoint adds a *constant* per candidate, not an exponent, so the curve shifts without
-changing where it crosses the criterion. A re-derivation that reproduces its predecessor is still a
-re-derivation — what would have been dishonest is not running it. Read against the **worst**
-reading, per this file's own correction.
+⇒ **`negatedContested = 16`, re-derived and unmoved — now counting NEGATED contested atoms.**
+Unnegated contested atoms (such as positive followers of a negative cycle, or carried atoms never
+read under `not`) no longer enter the exponent: at 256 contested atoms with 2 negated, refusal tests
+4 candidates in 0.06 s, and at 256 contested with 8 negated, refusal tests 256 candidates in 0.32 s.
+On `unstable`, every contested atom is negated (`g == u`), so the worst-case arm keeps the same
+exponent and still crosses the 5 s criterion between 16 and 17. Read against the **worst** reading,
+per this file's own correction.
 
 ### Where the parameter actually pays: the carried recovery
 
@@ -624,9 +629,10 @@ pass carrying `n` contested atoms arrived at the next with roughly twice the con
 measured `2n+1` — and the budget was effectively **halved** in carried terms: about 7 atoms could
 cross one boundary. The partners are gone.
 
-★★ **What replaces the `2n` is not a constant.** The contested count at the next pass is the carried
-set **closed under reachability over both signs** — carried undefinedness propagates through a
-positive body exactly as it does through negation. Measured on the three-axis `carriedAt n p q`:
+★★ **What replaces the `2n` is not a constant.** The total `contested` count at the next pass is
+still the carried set **closed under reachability over both signs** — carried undefinedness
+propagates through a positive body exactly as it does through negation. Measured on the three-axis
+`carriedAt n p q`:
 
 | n   | positive readers | negative readers | contested                                                           |
 | --- | ---------------- | ---------------- | ------------------------------------------------------------------- |
@@ -636,10 +642,12 @@ positive body exactly as it does through negation. Measured on the three-axis `c
 | 4   | 2                | 2                | 8                                                                   |
 | 2   | 1                | 1                | 4                                                                   |
 
-⇒ **The budget is no longer halved in carried terms**: about 16 atoms may cross one boundary where
-before about 7 could, less whatever this pass reads from them. ★★ And it is an **upper bound**, not
-an identity — a reader whose body cannot be satisfied does not become contested — so the real count
-is generally smaller. Safe in direction, and called a bound.
+⇒ **The budget is no longer halved in carried terms, and positive readers no longer spend it**: up
+to 16 **negated** contested atoms may stand under `not` across one boundary (where before about 7
+contested atoms could cross at all), while unnegated carried atoms and positive followers raise
+`contested` without entering `2^g`. ★★ And the closure above is an **upper bound**, not an identity
+— a reader whose body cannot be satisfied does not become contested — so the real count is generally
+smaller. Safe in direction, and called a bound.
 
 ★★ **Measuring refuted an assumption that looked safe, and the arm stays with its reason
 corrected.** `anticorrelated` was written up as the *cheap* corner because a program with stable
@@ -648,9 +656,11 @@ property of the program, and for that family it sits **exactly one third of the 
 every rung** (86/256, 1366/4096, 21846/65536). Having stable models buys a factor of three, never
 an exponent.
 
-A third reading, which checks the design rather than the figure: **`mixed`** — four contested atoms
-beside a settled bulk of 10, 100 and 400 cost 6 candidates and 0.04 s at all three sizes. That is
-Corollary 5.7's restriction working: the budget prices the contested corner, not the program.
+A third reading, which checks the design rather than the figure: **`mixed`** — four negated
+contested atoms beside a settled bulk of 10, 100 and 400 cost 6 candidates and 0.04 s at all three
+sizes. Together with the 256-contested / 2-negated measurement above, that is Corollary 5.7's
+restriction plus reduct-based guessing working: the budget prices only the negated contested corner,
+not the settled bulk or its unnegated contested followers.
 
 ## What it does not do, and does not claim
 

@@ -3,7 +3,7 @@
 # It lives in its own file for one reason: the construction it bounds is the thing the cost curve
 # has to be measured ON, so a derivation run must be able to reach that construction PAST the
 # figure. `ci/bench/coherence-cost.nix` imports `stable-model.nix` directly with a raised
-# `contested` to plot the ladder this figure is then read off.
+# `negatedContested` to plot the ladder this figure is then read off.
 #
 # ★ THAT DOES NOT MAKE THE BUDGET A MODE A CALLER SELECTS, AND THE DIFFERENCE IS STRUCTURAL. The
 # published surface (`lib/default.nix`) wires exactly this record and exposes it as
@@ -81,8 +81,8 @@
   # `S ⊆ undefinedAtoms`, and `scope.reduct program guess` reads `guess` only at atoms occurring in
   # some rule's `neg`; every remaining atom's membership follows from `scope.leastModel` of the
   # reduct. The walk is therefore `2^g` in the negated contested count `g` and polynomial in
-  # unnegated contested atoms. The field keeps the name `contested` for surface stability.
-  contested = 16;
+  # unnegated contested atoms.
+  negatedContested = 16;
 
   derivation = "the greatest negated contested count g at which EVERY reading of the worst-case arm of ci/bench/coherence-cost.nix — the exhaustive `unstable` family (where every contested atom is negated, so g == u, and no candidate is stable) — completed a single adjudication in under 5 seconds of wall clock, over five uninstrumented readings per rung, under the environment terms recorded beside it";
 

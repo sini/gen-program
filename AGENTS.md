@@ -198,8 +198,10 @@ The normal path is **polynomial**; the bounded search is the coherence gate only
 
 - a **TOTAL** well-founded model short-circuits — it IS the unique stable model, so existence is
   certified by the value path (VGRS 1991 Corollary 5.6);
-- a **PARTIAL** model searches, over the candidate space Corollary 5.7 bounds (`trueAtoms ∪ S` for
-  `S ⊆ undefinedAtoms`), which makes the walk EXHAUSTIVE and licenses the `refused` outcome;
+- a **PARTIAL** model searches: Corollary 5.7 bounds every stable model to `trueAtoms ∪ S` for
+  `S ⊆ undefinedAtoms`, and because `reduct` reads a candidate only at atoms occurring in some
+  rule's `neg`, walking the `2^g` assignments to the `g` negated contested atoms and deriving the
+  rest via `leastModel` of the reduct is EXHAUSTIVE and licenses the `refused` outcome;
 - past the budget the field carries **`not-evaluated`** — a named outcome stating an ABSENCE of
   adjudication, never an admission.
 
