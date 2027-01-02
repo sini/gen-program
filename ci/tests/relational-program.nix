@@ -2407,5 +2407,65 @@ in
         interpretation = [ ];
       };
     };
+
+    test-prior-delta-domain-keeps-first-pass-ids = {
+      expr =
+        let
+          p1 = genProgram.relationalProgram {
+            domains = {
+              s = [ "s0" ];
+            };
+            facts = {
+              onlyS0 = {
+                signature = [ "s" ];
+                tuples = [ [ "s0" ] ];
+              };
+            };
+            relations = {
+              p = [ "s" ];
+            };
+            rules = [
+              {
+                name = "p0";
+                head = L "p" [ "x" ];
+                pos = [ (L "onlyS0" [ "x" ]) ];
+              }
+            ];
+            complete = false;
+            prior = null;
+          };
+          p2 = genProgram.relationalProgram {
+            domains = {
+              s = [ "s1" ];
+            };
+            relations = {
+              q = [ "s" ];
+            };
+            rules = [
+              {
+                name = "q0";
+                head = L "q" [ "x" ];
+                pos = [
+                  {
+                    rel = "p";
+                    args = [ { id = "s0"; } ];
+                  }
+                  (L "p" [ "x" ])
+                ];
+              }
+            ];
+            complete = true;
+            prior = p1;
+          };
+        in
+        {
+          served = tv p2.model (p2.atom "q" [ "s0" ]);
+          misspelt = refused (p2.atom "q" [ "s99" ]);
+        };
+      expected = {
+        served = "T";
+        misspelt = true;
+      };
+    };
   };
 }

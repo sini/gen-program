@@ -718,8 +718,11 @@ agg.groups.g # { group = "g"; status = "exact"; count = 1; sum = 2; min = 2; max
   relations or wrong arities; constants outside their domain; unbound head or negated variables;
   variables across mismatched domains; duplicate rules; `extraDeclarations` targeting frozen or
   fact relations or carrying wrong arity / out-of-domain args; unresolved relata in
-  `extraDeclarations`; undeclared strings or wrong arities passed to `.atom`, `head`, literals, or
-  `tuples` (use `{ rel; args; }` for declared relations); undeclared groups; unknown atoms or
+  `extraDeclarations`; string-encoded `atom` / `head` / literal strings for declared relations (use
+  `{ rel; args; }`; in `extraDeclarations`, plain string atoms in `pos`/`neg` are unchecked plain
+  atoms — `pos = [ "seen" ]` reads `false` and `neg = [ "seen" ]` reads `true` when not declared as
+  a head — while `.atom`, rule `head`/literals, and `tuples` refuse undeclared relations and wrong
+  arities); undeclared groups; unknown atoms or
   ambiguous tuples carrying both `atom` and `{ rel; args; }`; one atom under multiple member names
   in a group; non-integer tuple weights; conflicting duplicate `(group, member)` tuples; missing
   or non-integer group bounds; unknown door arguments; and `.facts` while any group decision is
