@@ -205,17 +205,15 @@ in
     model: asked:
     builtins.seq
       (
-        # What it reads and no more: to look at `rules` would render every rule.
+        # The fields that every answer reads. The rules are opened only where a chain has to be followed.
         stableModel.checkOperand "gen-program.demand: the `model` operand (a gen-program result record)" {
           resolve = "function";
           pending = "list";
-          __rulesByHead = "set";
         } model
       )
       (
-        builtins.seq (stableModel.checkKind "gen-program.demand" "asked" "stringList" asked) (
-          pendingWork.demand model asked
-        )
+        # Checked where it is read: what nobody waits for is never opened.
+        pendingWork.demand model (stableModel.checkKind "gen-program.demand" "asked" "list" asked)
       );
 
   # ── THE COHERENCE CRITERION ──
