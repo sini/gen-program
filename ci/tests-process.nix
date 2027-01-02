@@ -128,9 +128,9 @@
           # bodies add to 4 and what 48 add to 16, in the four counters, per evaluator family. Compared pair by
           # pair, the second is nine times the first and not four.
           case $evaluatorFamily in
-            Lix) want="31226 23444 27814 836912 124958 93872 111262 3360704" ;;
-            Determinate) want="31226 23444 27814 1489056 124958 93872 111262 5969536" ;;
-            *) want="31226 23444 27814 1489056 124958 93872 111262 5969536" ;;
+            Lix) want="31238 23444 27814 839312 125006 93872 111262 3370304" ;;
+            Determinate) want="31238 23444 27814 1491136 125006 93872 111262 5977792" ;;
+            *) want="31238 23444 27814 1491136 125006 93872 111262 5977792" ;;
           esac
           got=
           at equal-sets-round-a-registered-function 4 '"2 1"'
@@ -149,9 +149,9 @@
           # place are. Each doubling from 64 to 512 bodies adds the pinned figure once for each added body, in
           # the four counters, per evaluator family.
           case $evaluatorFamily in
-            Lix) want="1316 826 939 33264" ;;
-            Determinate) want="1316 826 939 58944" ;;
-            *) want="1316 826 939 58928" ;;
+            Lix) want="1318 826 939 33368" ;;
+            Determinate) want="1318 826 939 59032" ;;
+            *) want="1318 826 939 59016" ;;
           esac
           at names-given 64 128
           for n in 128 256 512; do

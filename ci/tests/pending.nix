@@ -387,18 +387,35 @@ in
             "calm"
             "never-said"
           ];
-          effects = { policy, ... }: {
-            binds.except = [ "desk" ];
-            suppresses = [ ];
-            concludes = if policy == "lost" then null else [ ];
-          };
+          effects =
+            { policy, ... }:
+            {
+              binds.except = [ "desk" ];
+              suppresses = [ ];
+              concludes =
+                if policy == "lost" then
+                  null
+                else if policy == "clock" then
+                  [ (said "calm") ]
+                else
+                  map said [
+                    "small"
+                    "size-3"
+                  ];
+            };
         });
     test-one-who-throws-and-gives-another-name-moves-nobody =
       cell [ "yes" ]
         (ask {
           bodies = { inherit reader lost; };
           asked = [ "small" ];
-          effects = effects { lost.binds = [ "font" ]; };
+          effects = effects {
+            lost.binds = [ "font" ];
+            reader.concludes = map said [
+              "small"
+              "size-3"
+            ];
+          };
         }).answers;
     # By default he might have struck anybody.
     test-by-default-one-who-throws-may-have-suppressed =
@@ -460,7 +477,10 @@ in
         m =
           (p.turns {
             bodies = { inherit clock lost; };
-            effects = effects { lost.concludes = null; };
+            effects = effects {
+              lost.concludes = null;
+              clock.concludes = [ (said "calm") ];
+            };
             asked = [ (said "never-said") ];
           }).m;
         answers = e: (builtins.tryEval (builtins.deepSeq e null)).success;
@@ -488,7 +508,10 @@ in
           bodies = { inherit reader lost; };
           effects = effects {
             lost.binds = [ "size" ];
-            reader.concludes = [ ];
+            reader.concludes = map said [
+              "small"
+              "size-3"
+            ];
           };
           asked = [ (said "small") ];
         };
@@ -541,5 +564,289 @@ in
         run = names: (end names (genProgram.instanceDeclarations names apps)).declarations;
       in
       cell (run names) (run (names // { pending = p.pending p.anything [ ]; }));
+
+    # ── findings and repairs ──
+    test-supplied-fact-of-an-unread-name-is-covered =
+      let
+        check =
+          binds:
+          let
+            r = p.call (effects { late.binds = binds; }) [
+              {
+                policy = "late";
+                at = "p";
+                when = t.always;
+              }
+            ] null [ ];
+            m = p.model [
+              {
+                head = "noSize";
+                when = t.not (t.has "given:size@p");
+                relata = [ ];
+              }
+            ] r;
+          in
+          map (flag m) [
+            "noSize"
+            "given:size@p"
+          ];
+      in
+      cell
+        [
+          [
+            "U"
+            "U"
+          ]
+          [
+            "U"
+            "U"
+          ]
+          [
+            "U"
+            "U"
+          ]
+        ]
+        [
+          (check [ "size" ])
+          (check null)
+          (check { except = [ "desk" ]; })
+        ];
+
+    test-concludes-is-opened-even-for-governed-heads =
+      let
+        m =
+          (p.turns {
+            bodies = {
+              inherit clock lost;
+            };
+            effects = effects {
+              clock.concludes = [ (said "calm") ];
+              lost.concludes = [ "ab:clock@p" ];
+            };
+            asked = [ (said "calm") ];
+          }).m;
+      in
+      cell
+        [
+          "U"
+          "U"
+        ]
+        [
+          (flag m "ab:clock@p")
+          (flag m (said "calm"))
+        ];
+
+    test-declaration-preserves-pending-mark-and-aggregate-is-undefined-on-touched-group =
+      let
+        fx = effects {
+          late.binds = [ "size" ];
+          reader.concludes = map said [
+            "small"
+            "size-3"
+          ];
+        };
+        held = [
+          {
+            policy = "late";
+            at = "p";
+            when = t.always;
+          }
+        ];
+        end = r: if r.settled then r else end (p.call fx held r [ ]);
+        r = end (p.call fx held null [ (p.app { } "reader" reader) ]);
+        rel = genProgram.relationalProgram {
+          domains.s = [ "s0" ];
+          facts = { };
+          relations.q = [ "s" ];
+          rules = [ ];
+          extraDeclarations = r.declarations ++ [
+            {
+              head = "always";
+              relata = [ ];
+              when = t.always;
+            }
+          ];
+          complete = true;
+          prior = null;
+        };
+        agg =
+          (genProgram.aggregate {
+            source = rel;
+            groups = [
+              "g1"
+              "g2"
+            ];
+            tuples = [
+              {
+                group = "g1";
+                member = "m1";
+                atom = said "small";
+                value = 1;
+              }
+              {
+                group = "g2";
+                member = "m2";
+                atom = "always";
+                value = 1;
+              }
+            ];
+          }).groups;
+      in
+      cell
+        [
+          "undefined"
+          "exact"
+        ]
+        [
+          agg.g1.status
+          agg.g2.status
+        ];
+
+    test-whole-context-body-waits-on-mayComeAny =
+      let
+        bodies = {
+          w = args: [ (say (if args ? size then "seen" else "unseen")) ];
+          late = { desk, ... }: [ (give { size = 3; }) ];
+        };
+        fx = effects {
+          late.binds = [ "size" ];
+          w.concludes = null;
+        };
+        held = [
+          {
+            policy = "late";
+            at = "p";
+            when = t.always;
+          }
+        ];
+        end = r: if r.settled then r else end (p.call fx held r [ ]);
+        r = end (p.call fx held null [ (p.app { } "w" bodies.w) ]);
+        m = p.model [ ] r;
+        d = genProgram.demand m [ (said "unseen") ];
+      in
+      cell
+        {
+          answers = [
+            "U"
+            "P"
+          ];
+          apply = [
+            {
+              policy = "late";
+              at = "p";
+            }
+          ];
+        }
+        {
+          answers = map (w: flag m (said w)) [
+            "unseen"
+            "seen"
+          ];
+          inherit (d) apply;
+        };
+
+    test-demand-returns-empty-apply-when-all-asked-are-yes =
+      let
+        r = p.call (effects { late.binds = [ "size" ]; }) [
+          {
+            policy = "late";
+            at = "p";
+            when = t.always;
+          }
+        ] null [ ];
+        m = p.model [
+          {
+            head = "known";
+            when = t.always;
+            relata = [ ];
+          }
+        ] r;
+      in
+      cell [ ] (genProgram.demand m [ "known" ]).apply;
+
+    test-first-heard-giver-order =
+      let
+        bodies = {
+          g0 = { desk, ... }: [ (give { text = v.bare; }) ];
+          g1 = { desk, ... }: [ (give { text = v.withContext; }) ];
+          r =
+            {
+              desk,
+              text ? null,
+              ...
+            }:
+            [ (say (if text == null then "none" else v.textOf text)) ];
+        };
+        fx = effects {
+          g0.binds = [ "text" ];
+          g1.binds = [ "text" ];
+          r.concludes = map said [
+            "none"
+            "with"
+            "without"
+          ];
+        };
+        end = held: r: if r.settled then r else end held (p.call fx held r [ ]);
+        go =
+          first: second:
+          let
+            h = map (n: {
+              policy = n;
+              at = "p";
+              when = t.always;
+            }) second;
+            ap = ns: map (n: p.app { } n bodies.${n}) ns;
+            r1 = end h (p.call fx h null (ap first));
+            r2 = end [ ] (p.call fx [ ] r1 (ap second));
+            q =
+              r:
+              map (w: flag (p.model [ ] r) (said w)) [
+                "with"
+                "without"
+              ];
+          in
+          {
+            one = q r1;
+            two = q r2;
+          };
+      in
+      cell
+        {
+          bareFirst = {
+            one = [
+              "U"
+              "yes"
+            ];
+            two = [
+              "no"
+              "yes"
+            ];
+          };
+          contextFirst = {
+            one = [
+              "yes"
+              "U"
+            ];
+            two = [
+              "yes"
+              "no"
+            ];
+          };
+          together = {
+            one = [
+              "no"
+              "yes"
+            ];
+            two = [
+              "no"
+              "yes"
+            ];
+          };
+        }
+        {
+          bareFirst = go [ "g0" "r" ] [ "g1" ];
+          contextFirst = go [ "g1" "r" ] [ "g0" ];
+          together = go [ "g0" "g1" "r" ] [ ];
+        };
   };
 }
