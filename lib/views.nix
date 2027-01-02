@@ -821,7 +821,9 @@ let
         let
           here = listed.${r.view.at} or { };
         in
-        filter (n: any (e: any (g: g.app == r.x.key) e.givers) here.${n}) (attrNames here);
+        filter (n: here ? ${n} && any (e: any (g: g.app == r.x.key) e.givers) here.${n}) (
+          attrNames (r.mint.absent or { })
+        );
       # The entries each firing gives. Its head says that it gives them, so firings that share one must give
       # the same; else a reader of one would be answered by the other.
       gives = mapAttrs (_: map (g: g.entry)) (

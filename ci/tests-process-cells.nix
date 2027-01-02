@@ -100,10 +100,42 @@ let
       fired = builtins.filter (f: f.view.policy == "r") (views.rowsOf settled);
     in
     "${builtins.head (views.both (views.solve settled))} ${toString (builtins.length fired)}";
+  # `size` bodies at one place, with `supplies` and `suppliedFact`, each of which gives one name and reads
+  # none: how many declarations there are.
+  namesGiven =
+    let
+      names = prior: {
+        inherit (views.names) fact abnormal supplies;
+        inherit (views) suppliedFact;
+        inherit prior;
+      };
+      app = i: {
+        body = genProgram.body {
+          name = "b${toString i}";
+          declared = [ ];
+          clauses = [
+            {
+              when = t.always;
+              ctor = "member";
+              kind = "k";
+              payload."x${toString i}" = t.lit (toString i);
+            }
+          ];
+        };
+        context = { };
+        at = "p";
+        when = t.always;
+      };
+      first = genProgram.instanceDeclarations (names null) (builtins.genList app size);
+      done = genProgram.instanceDeclarations (names first) [ ];
+    in
+    builtins.deepSeq (map (d: d.head) done.declarations) (builtins.length done.declarations);
 in
 {
   # "2 1": told 2, once.
   equal-sets-round-a-registered-function = equalSets;
+  # Twice `size`: what each body gave, and that the name is there.
+  names-given = namesGiven;
   # `false`: the body is admitted, not refused.
   body-admitted = admitted;
 }

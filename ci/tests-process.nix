@@ -144,6 +144,29 @@
           [ "$got" = "$want " ] \
             || die equal-sets-cost "what a further body with an equal set costs moved: $got, pinned $want ($evaluatorFamily); re-anchor in the same change only after reading why"
 
+          # A FURTHER BODY THAT GIVES A NAME COSTS THE SAME HOWEVER MANY STAND AT ITS PLACE. With `suppliedFact`,
+          # a firing asks which of the names it did not find are its own, never which of all the names at its
+          # place are. Each doubling from 64 to 512 bodies adds the pinned figure once for each added body, in
+          # the four counters, per evaluator family.
+          case $evaluatorFamily in
+            Lix) want="1316 826 939 33264" ;;
+            Determinate) want="1316 826 939 58944" ;;
+            *) want="1316 826 939 58928" ;;
+          esac
+          at names-given 64 128
+          for n in 128 256 512; do
+            t1=$thunks c1=$calls p1=$primops b1=$bytes
+            at names-given "$n" "$((2 * n))"
+            added=$((n / 2))
+            got="$((thunks - t1)) $((calls - c1)) $((primops - p1)) $((bytes - b1))"
+            read -r pt pc pp pb <<< "$want"
+            line="$((pt * added)) $((pc * added)) $((pp * added)) $((pb * added))"
+            echo "names-given-cost: from $added to $n bodies, $got thunks / calls / primop calls / bytes (pinned $line, $evaluatorFamily)"
+            [ "$((thunks - t1))" -gt 0 ] || die names-given-cost "could not measure: $added more bodies cost nothing"
+            [ "$got" = "$line" ] \
+              || die names-given-cost "what a further body that gives a name costs moved: $got from $added to $n bodies, pinned $line ($evaluatorFamily); re-anchor in the same change only after reading why"
+          done
+
           # Count calls at the two peer comparisons in place(). The private copy changes only
           # the trace result around each call. Price the uninstrumented tree in its own process.
           armComparison() {
@@ -200,8 +223,8 @@
             done
           done
 
-          [ "$ran" = "53" ] || die runner "expected 53 evaluations, ran $ran"
-          echo "tests-process: 10 cells, every exit read unpiped, every count read" > $out
+          [ "$ran" = "57" ] || die runner "expected 57 evaluations, ran $ran"
+          echo "tests-process: 11 cells, every exit read unpiped, every count read" > $out
         ''
         + ''
           cat "$out"
