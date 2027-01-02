@@ -203,11 +203,20 @@ in
   # not heard (`pending` of `instanceDeclarations`).
   demand =
     model: asked:
-    builtins.seq (modelling.checkModelRecord "gen-program.demand" model) (
-      builtins.seq (stableModel.checkKind "gen-program.demand" "asked" "stringList" asked) (
-        pendingWork.demand model asked
+    builtins.seq
+      (
+        # What it reads and no more: to look at `rules` would render every rule.
+        stableModel.checkOperand "gen-program.demand: the `model` operand (a gen-program result record)" {
+          resolve = "function";
+          pending = "list";
+          __rulesByHead = "set";
+        } model
       )
-    );
+      (
+        builtins.seq (stableModel.checkKind "gen-program.demand" "asked" "stringList" asked) (
+          pendingWork.demand model asked
+        )
+      );
 
   # ── THE COHERENCE CRITERION ──
   inherit (stableModel)
