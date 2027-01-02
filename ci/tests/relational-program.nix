@@ -2563,5 +2563,54 @@ in
         ];
       };
     };
+
+    test-atom-non-list-args-refused-by-name = {
+      expr =
+        let
+          r = genProgram.relationalProgram (
+            base
+            // {
+              relations = {
+                p = [ "s" ];
+              };
+              rules = [
+                {
+                  name = "p0";
+                  head = L "p" [ "x" ];
+                  pos = [ (L "onlyS0" [ "x" ]) ];
+                }
+              ];
+            }
+          );
+        in
+        refused (r.atom "p" "s0");
+      expected = true;
+    };
+
+    test-rule-literal-non-list-args-refused-by-name = {
+      expr =
+        refused
+          (genProgram.relationalProgram (
+            base
+            // {
+              relations = {
+                p = [ "s" ];
+              };
+              rules = [
+                {
+                  name = "p0";
+                  head = L "p" [ "x" ];
+                  pos = [
+                    {
+                      rel = "onlyS0";
+                      args = "x";
+                    }
+                  ];
+                }
+              ];
+            }
+          )).declarations;
+      expected = true;
+    };
   };
 }

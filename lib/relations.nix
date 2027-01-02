@@ -339,7 +339,9 @@ let
           let
             sig = allSigs.${rk};
           in
-          if !isList lit.args || length lit.args != length sig then
+          if !isList lit.args then
+            throw "gen-program.relationalProgram: rule '${rule.name}' ${posLabel} applies ${toJSON lit.rel} to a ${builtins.typeOf lit.args}, expected a list of ${toString (length sig)} argument(s)"
+          else if length lit.args != length sig then
             throw "gen-program.relationalProgram: rule '${rule.name}' ${posLabel} applies ${toJSON lit.rel} to ${toString (length lit.args)} arg(s), expected arity ${toString (length sig)}"
           else
             concatMap (
@@ -1139,7 +1141,9 @@ let
               let
                 sig = allRels.${rk}.sig;
               in
-              if !isList ids || length ids != length sig then
+              if !isList ids then
+                throw "gen-program.atom: relation ${toJSON rel} arguments must be a list, got ${builtins.typeOf ids}"
+              else if length ids != length sig then
                 throw "gen-program.atom: relation ${toJSON rel} expects ${toString (length sig)} arguments, got ${toString (length ids)}"
               else if
                 !all (
