@@ -8,8 +8,8 @@
 #   · a KEYED RECORD — open (R5), kept as one record because its fields are
 #     two or more configuration operands with no natural order (the keyed-record ruling,
 #     2026-09-28): `model`, `mkModel`, `adjudicate`, `body`, and `instanceDeclarations`' namers
-#     `{ fact; abnormal; suppliedFact ?; supplies ?; prior ?; }`, configuration first and the applications last. A field
-#     the door can answer without is published as `optional`.
+#     `{ fact; abnormal; suppliedFact ?; supplies ?; prior ?; pending ?; }`, configuration first and the applications last. A field
+#     the door can answer without is published as `optional`. `instanceDeclarations` alone is closed.
 # `program frozen declarations`, `unresolvedRelata frozen declarations` and `ruleEdges model
 # declarations` are positional (rule 4): their arity is structural and they carry no row. No record
 # step sits behind an options step here, so no door carries `optionsStep` (G10 has no row).
@@ -138,7 +138,10 @@ let
         "suppliedFact"
         "supplies"
         "prior"
+        "pending"
       ];
+      # One wrong letter in `pending` would turn every "not known yet" into a final no.
+      open = false;
       good = {
         fact = _: {
           head = "h";
@@ -325,9 +328,14 @@ in
       expected = perRecord (_: _: true);
     };
     # G2: R5's price — an extra field is admitted, and the answer is unchanged.
-    test-an-extra-field-is-admitted = {
+    # A record door that is closed refuses it at the application.
+    test-an-extra-field-is-admitted-where-the-record-is-open = {
       expr = perRecord (n: r: answers (genProgram.${n} (r.good // { ${stranger} = 1; })));
-      expected = perRecord (_: _: true);
+      expected = perRecord (_: r: r.open or true);
+    };
+    test-an-extra-field-is-refused-at-the-application-where-it-is-closed = {
+      expr = perRecord (n: r: firesAtApplication (genProgram.${n} (r.good // { ${stranger} = 1; })));
+      expected = perRecord (_: r: !(r.open or true));
     };
     # D3.
     test-each-record-door-publishes-its-contract = {
@@ -341,7 +349,7 @@ in
         _: r: {
           inherit (r) required;
           optional = r.optional or [ ];
-          open = true;
+          open = r.open or true;
           args = builtins.listToAttrs (
             map (f: prelude.nameValuePair f false) r.required
             ++ map (f: prelude.nameValuePair f true) (r.optional or [ ])

@@ -19,9 +19,25 @@
   values,
   groundInstancesCore,
   readsOf,
+  pendingWork,
 }:
+let
+  taken = prelude.filterAttrs (_: e: e != null);
+  inOrder' = builtins.sort (a: b: a.rank < b.rank);
+  # A name that nobody gave yet.
+  unknown = {
+    entries = null;
+    index = null;
+    origins = { };
+    round = 0;
+    landed = { };
+    joined = false;
+    leant = [ ];
+  };
+in
 # `bridge`: what the bridge has for one call: `applied` (an application, checked, with its guard), `rowsOf` (the
-# rows of what one fired), `apart` (the checks over applications), `headOf` and `assemble`.
+# rows of what one fired), `apart` (the checks over applications), `headOf`, `assemble`, and `namers`, the caller's
+# names for atoms. `pendingWork` is `pending.nix`, opened only by a call that says who was not heard.
 bridge: names: applications:
 let
   inherit (builtins)
@@ -106,8 +122,6 @@ let
         inherit value;
       }) xs
     );
-  taken = prelude.filterAttrs (_: e: e != null);
-
   added = map (
     a:
     let
@@ -325,22 +339,12 @@ let
   # read only once a second giver comes. `origins` from an origin to the entry that has it from elsewhere. Of
   # the last call the entries that got a giver, `landed`, whether one of them was there, `joined`, and the
   # givers that leant.
-  unknown = {
-    entries = null;
-    index = null;
-    origins = { };
-    round = 0;
-    landed = { };
-    joined = false;
-    leant = [ ];
-  };
   nameOf =
     supply: at: n:
     let
       name = find supply at n;
     in
     if name == null then unknown else name;
-  inOrder' = builtins.sort (a: b: a.rank < b.rank);
   inOrder = entries: inOrder' (attrValues (whole entries));
   # The entries that the ways to `g` lead through, `on` the end of a way.
   cone =
@@ -651,13 +655,19 @@ let
     let
       es = map (
         e: othersOf [ "holds" at e.tag ] asking e.givers (heldBy e.givers) // { inherit (e) tag group; }
-      ) listed.${at}.${n};
+      ) readable.${at}.${n};
       # One entry says of the name what it says of itself.
       given =
         if length es == 1 then
           head es // { rules = [ ]; }
+        else if es == [ ] then
+          {
+            atom = null;
+            but = { };
+            rules = [ ];
+          }
         else
-          othersOf [ "given" at n ] asking (concatMap (e: e.givers) listed.${at}.${n}) (map (e: e.atom) es);
+          othersOf [ "given" at n ] asking (concatMap (e: e.givers) readable.${at}.${n}) (map (e: e.atom) es);
       # Of values that `==` holds equal a reader is handed the first that holds: `upTo` says that this one or one
       # before it does, by one step from the one before.
       chainsFor =
@@ -681,7 +691,12 @@ let
             in
             prelude.imap0 (i: e: {
               name = e.tag;
-              value = [ (tm.has e.atom) ] ++ (if i == 0 then [ ] else [ (tm.not (tm.has (upTo (i - 1)))) ]);
+              # One who is heard later can give the value of an earlier entry, so its absence rests on him too.
+              value = [
+                (tm.has e.atom)
+              ]
+              ++ (if i == 0 then [ ] else [ (tm.not (tm.has (upTo (i - 1)))) ])
+              ++ (if i != 0 && names ? pending && unheard.waits then unheard.mayCome at n else [ ]);
               rules =
                 if i == 0 || i + 1 == length es then
                   [ ]
@@ -711,7 +726,13 @@ let
           any' = if given.but ? ${for} then given.but.${for}.atom else given.atom;
         in
         {
-          base = if any' == null then [ ] else [ (tm.not (tm.has any')) ];
+          base =
+            if names ? pending && unheard.waits then
+              (if any' == null then [ ] else [ (tm.not (tm.has any')) ]) ++ unheard.mayCome at n
+            else if any' == null then
+              [ ]
+            else
+              [ (tm.not (tm.has any')) ];
           value = listToAttrs chains;
           rules = concatMap (e: e.rules) chains;
         }
@@ -722,6 +743,27 @@ let
       rules = given.rules ++ concatMap (e: e.rules) (es ++ attrValues by);
     };
   appsAt = groupBy (x: x.app.at) (attrValues apps);
+  # ── who has not been heard ──
+  unheard = pendingWork.workOf {
+    inherit
+      apps
+      appsAt
+      allRows
+      readable
+      ;
+    readAt = at: whole (waiting.${at} or null);
+    supplyHeads = concatMap (here: concatMap (concatMap (e: heldBy e.givers)) (attrValues here)) (
+      attrValues listed
+    );
+  } bridge.namers names;
+  # Every name that is given; and every name that is read, where somebody who was not heard may give it.
+  readable =
+    if !(names ? pending) then
+      listed
+    else
+      mapAttrs (at: here: mapAttrs (_: _: [ ]) (whole (waiting.${at} or null)) // here) (
+        mapAttrs (_: _: { }) appsAt // listed
+      );
   # By place and name, for each that asks: the bodies that read the name, and those that took all.
   asked = mapAttrs (
     at: here:
@@ -737,12 +779,11 @@ let
       in
       conditionsOf at n (attrNames (groupBy (for: for) (all' ++ readers)))
     ) (if all' == [ ] then builtins.intersectAttrs read here else here)
-  ) listed;
-  ownAtoms = concatMap (here: concatMap (c: c.rules) (attrValues here)) (attrValues asked);
+  ) readable;
   waysOf =
     x:
     let
-      here = listed.${x.app.at} or { };
+      here = readable.${x.app.at} or { };
       conditions =
         n:
         let
@@ -808,7 +849,7 @@ let
   ) listed;
   assembled = bridge.assemble allRows {
     applications = attrValues apps;
-    views = {
+    views = (if names ? pending then { inherit (unheard) unknown; } else { }) // {
       ways =
         let
           of = mapAttrs (_: waysOf) apps;
@@ -857,11 +898,6 @@ let
         ) (attrNames given);
     };
   };
-  unsettled = throw "${who}: not settled: this call fired new views of ${
-    builtins.concatStringsSep ", " (
-      prelude.unique (map (v: "'${v.x.app.body.name}' at '${v.x.app.at}'") views)
-    )
-  }. Call again with this result as `prior` until `settled`; until then `firings` and `supplied` say what may hold, and nothing says what does";
 in
 # A refusal is handed back as it is, also to a caller who goes on calling.
 if prior.refused or false then
@@ -869,58 +905,71 @@ if prior.refused or false then
 else if refused != [ ] then
   (head refused).fired.refusal // { settled = false; }
 else
-  builtins.seq (added == [ ] || bridge.apart (attrValues was.apps ++ added)) {
-    settled = views == [ ];
-    inherit (assembled) firings;
-    # Views that are only opened are no answer.
-    declarations =
-      if views != [ ] then
-        unsettled
-      else if any (d: prelude.hasPrefix prefix d.head) assembled.declarations then
-        throw "${who}: a namer gave a head that begins with '${prefix}', which is how the bridge names atoms of its own; begin it otherwise"
-      else
-        assembled.declarations ++ ownAtoms;
-    supplied = mapAttrs (
-      _:
-      mapAttrs (
+  builtins.seq
+    (
+      (added == [ ] || bridge.apart (attrValues was.apps ++ added))
+      && (!(names ? pending) || unheard.checked)
+    )
+    {
+      settled = views == [ ];
+      inherit (assembled) firings;
+      # Views that are only opened are no answer.
+      declarations =
+        if views != [ ] then
+          throw "${who}: not settled: this call fired new views of ${
+            builtins.concatStringsSep ", " (
+              prelude.unique (map (v: "'${v.x.app.body.name}' at '${v.x.app.at}'") views)
+            )
+          }. Call again with this result as `prior` until `settled`; until then `firings` and `supplied` say what may hold, and nothing says what does"
+        else if names ? pending && unheard.waits && unheard.breach != [ ] then
+          throw "${who}: ${head unheard.breach}"
+        else if any (d: prelude.hasPrefix prefix d.head) assembled.declarations then
+          throw "${who}: a namer gave a head that begins with '${prefix}', which is how the bridge names atoms of its own; begin it otherwise"
+        else
+          assembled.declarations
+          ++ (if names ? pending && unheard.waits then unheard.rules else [ ])
+          ++ concatMap (here: concatMap (c: c.rules) (attrValues here)) (attrValues asked);
+      supplied = mapAttrs (
         _:
-        map (e: {
-          inherit (e) id value;
-          givers = map (g: {
-            firing = g.id;
-            head = bridge.headOf g.view;
-          }) e.givers;
-        })
-      )
-    ) listed;
-    __views = {
-      inherit
-        supplies
-        apps
-        waiting
-        rows
-        ways
-        supply
-        ;
-      round = was.round + 1;
-      leaning = settled.leant;
-      inherit (settled) count;
-      # The entries that got a giver, by name: whoever reads the name is looked at again.
-      news = mapAttrs (
-        at: here:
         mapAttrs (
-          n: _:
-          let
-            name = find supply at n;
-          in
-          map (
-            t:
+          _:
+          map (e: {
+            inherit (e) id value;
+            givers = map (g: {
+              firing = g.id;
+              head = bridge.headOf g.view;
+            }) e.givers;
+          })
+        )
+      ) listed;
+      __views = {
+        inherit
+          supplies
+          apps
+          waiting
+          rows
+          ways
+          supply
+          ;
+        round = was.round + 1;
+        leaning = settled.leant;
+        inherit (settled) count;
+        # The entries that got a giver, by name: whoever reads the name is looked at again.
+        news = mapAttrs (
+          at: here:
+          mapAttrs (
+            n: _:
             let
-              e = look name.entries t;
+              name = find supply at n;
             in
-            e // { older = filter (g: g.round != was.round + 1) e.givers; }
-          ) (attrNames name.landed)
-        ) (groupBy (g: g.n) here)
-      ) (groupBy (g: g.at) (givers ++ settled.moved));
-    };
-  }
+            map (
+              t:
+              let
+                e = look name.entries t;
+              in
+              e // { older = filter (g: g.round != was.round + 1) e.givers; }
+            ) (attrNames name.landed)
+          ) (groupBy (g: g.n) here)
+        ) (groupBy (g: g.at) (givers ++ settled.moved));
+      };
+    }
