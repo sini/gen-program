@@ -954,89 +954,90 @@ let
 
           parsedExtraDecls = map (
             rawD:
-            if !isAttrs rawD then
-              throw "gen-program.relationalProgram: each `extraDeclarations` entry must be an attrset"
-            else if rawD ? rel || rawD ? args then
-              if (rawD ? head) || !(rawD ? rel && rawD ? args && isList rawD.args) then
-                throw "gen-program.relationalProgram: `extraDeclarations` entry must specify either `{ rel; args; }` or plain `head`, not both"
-              else
-                let
-                  rk = relKey "relationalProgram" rawD.rel;
-                  _notProt =
-                    if protectedRels ? ${rk} then
-                      throw "gen-program.relationalProgram: extraDeclaration targets frozen or fact relation ${toJSON rawD.rel}"
-                    else if !(relMap ? ${rk}) then
-                      throw "gen-program.relationalProgram: extraDeclaration references unknown relation ${toJSON rawD.rel}"
-                    else
-                      true;
-                  _argsOk = builtins.seq _notProt (checkRelArgs "extraDeclaration" rawD.rel rawD.args);
-                  _posList =
-                    if !(rawD ? pos) || isList rawD.pos then
-                      true
-                    else
-                      throw "gen-program.relationalProgram: extraDeclaration `pos` must be a list";
-                  _negList =
-                    if !(rawD ? neg) || isList rawD.neg then
-                      true
-                    else
-                      throw "gen-program.relationalProgram: extraDeclaration `neg` must be a list";
-                  normPos = builtins.seq _posList (map normalizeExtraLit (rawD.pos or [ ]));
-                  normNeg = builtins.seq _negList (map normalizeExtraLit (rawD.neg or [ ]));
-                  d = builtins.seq _argsOk (
-                    rulesLib.declarationRecord (
-                      removeAttrs rawD [
-                        "rel"
-                        "args"
-                      ]
-                      // {
-                        head = atomOf rawD.rel rawD.args;
-                        relata = rawD.args;
-                        pos = normPos;
-                        neg = normNeg;
-                      }
-                    )
-                  );
-                in
-                {
-                  decl = d;
-                  seed = [
-                    {
-                      rel = rawD.rel;
-                      inherit rk;
-                      tuple = rawD.args;
+            let
+              _isAttr =
+                if isAttrs rawD then
+                  true
+                else
+                  throw "gen-program.relationalProgram: each `extraDeclarations` entry must be an attrset";
+              isTypedHead = builtins.seq _isAttr (rawD ? rel || rawD ? args);
+              _posList =
+                if !(rawD ? pos) || isList rawD.pos then
+                  true
+                else
+                  throw "gen-program.relationalProgram: extraDeclaration `pos` must be a list";
+              _negList =
+                if !(rawD ? neg) || isList rawD.neg then
+                  true
+                else
+                  throw "gen-program.relationalProgram: extraDeclaration `neg` must be a list";
+              posOverride = if rawD ? pos then { pos = map normalizeExtraLit rawD.pos; } else { };
+              negOverride = if rawD ? neg then { neg = map normalizeExtraLit rawD.neg; } else { };
+              headInfo =
+                if isTypedHead then
+                  if (rawD ? head) || !(rawD ? rel && rawD ? args && isList rawD.args) then
+                    throw "gen-program.relationalProgram: `extraDeclarations` entry must specify either `{ rel; args; }` or plain `head`, not both"
+                  else
+                    let
+                      rk = relKey "relationalProgram" rawD.rel;
+                      _notProt =
+                        if protectedRels ? ${rk} then
+                          throw "gen-program.relationalProgram: extraDeclaration targets frozen or fact relation ${toJSON rawD.rel}"
+                        else if !(relMap ? ${rk}) then
+                          throw "gen-program.relationalProgram: extraDeclaration references unknown relation ${toJSON rawD.rel}"
+                        else
+                          true;
+                      _argsOk = builtins.seq _notProt (checkRelArgs "extraDeclaration" rawD.rel rawD.args);
+                    in
+                    builtins.seq _argsOk {
+                      record =
+                        removeAttrs rawD [
+                          "rel"
+                          "args"
+                        ]
+                        // {
+                          head = atomOf rawD.rel rawD.args;
+                          relata = rawD.args;
+                        }
+                        // posOverride
+                        // negOverride;
+                      seed = [
+                        {
+                          rel = rawD.rel;
+                          inherit rk;
+                          tuple = rawD.args;
+                        }
+                      ];
                     }
-                  ];
-                }
-            else
-              let
-                _posList =
-                  if !(rawD ? pos) || isList rawD.pos then
-                    true
-                  else
-                    throw "gen-program.relationalProgram: extraDeclaration `pos` must be a list";
-                _negList =
-                  if !(rawD ? neg) || isList rawD.neg then
-                    true
-                  else
-                    throw "gen-program.relationalProgram: extraDeclaration `neg` must be a list";
-                normPos = builtins.seq _posList (map normalizeExtraLit (rawD.pos or [ ]));
-                normNeg = builtins.seq _negList (map normalizeExtraLit (rawD.neg or [ ]));
-                d = rulesLib.declarationRecord (
-                  rawD
-                  // {
-                    pos = normPos;
-                    neg = normNeg;
-                  }
-                );
-                hits = filter (rk: atomMatchesRelKey rk d.head) allRelKeys;
-              in
-              if hits != [ ] then
-                throw "gen-program.relationalProgram: extraDeclaration cannot pass string `head` for declared relation; use `{ rel; args; }`"
-              else
-                {
-                  decl = d;
-                  seed = [ ];
-                }
+                else
+                  {
+                    record = rawD // posOverride // negOverride;
+                    seed = [ ];
+                  };
+              d = builtins.seq (_posList && _negList) (rulesLib.declarationRecord headInfo.record);
+              _headNotStrRel =
+                if isTypedHead then
+                  true
+                else if filter (rk: atomMatchesRelKey rk d.head) allRelKeys != [ ] then
+                  throw "gen-program.relationalProgram: extraDeclaration cannot pass string `head` for declared relation; use `{ rel; args; }`"
+                else
+                  true;
+              _bodyNotStrRel =
+                if !(rawD ? when) then
+                  true
+                else
+                  all (
+                    s:
+                    if filter (rk: atomMatchesRelKey rk s) allRelKeys != [ ] then
+                      throw "gen-program.relationalProgram: extraDeclaration body cannot pass string atom for declared relation; use `{ rel; args; }`"
+                    else
+                      true
+                  ) (d.pos ++ d.neg);
+            in
+            builtins.seq (_headNotStrRel && _bodyNotStrRel) {
+              decl = d;
+              inherit (headInfo) seed;
+            }
           ) rawExtraDecls;
 
           extraDeclarations = map (x: x.decl) parsedExtraDecls;
@@ -1562,27 +1563,23 @@ let
         in
         {
           groups = groupResults;
+          facts =
+            domain:
+            if comparison == null then
+              throw "gen-program.aggregate: `.facts` requires a `comparison`"
+            else
+              let
+                withheldGroups = filter (g: groupResults.${g}.decision == "withheld") groups;
+              in
+              if withheldGroups != [ ] then
+                throw "gen-program.aggregate: cannot emit `.facts` while group(s) ${toJSON withheldGroups} have withheld decision"
+              else
+                {
+                  signature = [ domain ];
+                  tuples = map (g: [ g ]) (filter (g: groupResults.${g}.decision == "true") groups);
+                  undefined = map (g: [ g ]) (filter (g: groupResults.${g}.decision == "undefined") groups);
+                };
         }
-        // (
-          if comparison == null then
-            { }
-          else
-            {
-              facts =
-                domain:
-                let
-                  withheldGroups = filter (g: groupResults.${g}.decision == "withheld") groups;
-                in
-                if withheldGroups != [ ] then
-                  throw "gen-program.aggregate: cannot emit `.facts` while group(s) ${toJSON withheldGroups} have withheld decision"
-                else
-                  {
-                    signature = [ domain ];
-                    tuples = map (g: [ g ]) (filter (g: groupResults.${g}.decision == "true") groups);
-                    undefined = map (g: [ g ]) (filter (g: groupResults.${g}.decision == "undefined") groups);
-                  };
-            }
-        )
       );
 in
 {

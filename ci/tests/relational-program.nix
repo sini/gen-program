@@ -8,6 +8,7 @@
 {
   genProgram,
   prelude,
+  T,
   ...
 }:
 let
@@ -2028,6 +2029,89 @@ in
         }
       );
       expected = true;
+    };
+
+    # B2: plain extraDeclarations reading declared relation via `when` string is refused,
+    # while typed head with `when` (no `pos`/`neg` injected) and plain head with `{ rel; args; }` work
+    test-refuse-plain-extra-decl-when-declared-rel-string = {
+      expr = refused (
+        genProgram.relationalProgram (
+          base
+          // {
+            relations = {
+              blocked = [ "s" ];
+            };
+            extraDeclarations = [
+              {
+                head = "alarm";
+                when = T.term.not (T.term.has (pq.atom "blocked" [ "so" ]));
+                relata = [ ];
+              }
+            ];
+            rules = [ ];
+          }
+        )
+      );
+      expected = true;
+    };
+
+    test-typed-extra-decl-with-when = {
+      expr =
+        let
+          r = genProgram.relationalProgram (
+            base
+            // {
+              relations = {
+                p = [ "s" ];
+              };
+              extraDeclarations = [
+                {
+                  rel = "p";
+                  args = [ "s0" ];
+                  when = T.term.always;
+                }
+              ];
+              rules = [ ];
+            }
+          );
+        in
+        tv r.model (r.atom "p" [ "s0" ]);
+      expected = "T";
+    };
+
+    test-plain-extra-decl-with-record-neg = {
+      expr =
+        let
+          r = genProgram.relationalProgram (
+            base
+            // {
+              relations = {
+                p = [ "s" ];
+              };
+              extraDeclarations = [
+                {
+                  head = "alarm";
+                  neg = [
+                    {
+                      rel = "p";
+                      args = [ "s0" ];
+                    }
+                  ];
+                  relata = [ ];
+                }
+              ];
+              rules = [
+                {
+                  name = "p0";
+                  head = L "p" [ "x" ];
+                  pos = [ (L "onlyS0" [ "x" ]) ];
+                }
+              ];
+            }
+          );
+        in
+        tv r.model "alarm";
+      expected = "F";
     };
   };
 }
