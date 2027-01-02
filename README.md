@@ -651,8 +651,8 @@ What it says for `waiting` is what it may still do, and nobody holds it to that.
   still come, and no atom shows that it is one. So with `suppliedFact` every atom that a condition reads is open
   until that giver is heard: nothing that rests on the atom, or on its absence, is a yes, and a body whose condition
   reads an atom that is not so may be applied. List the names and none of this happens.
-- A name that the context of a held body holds is not known before somebody at its place is applied. If a condition
-  reads its `suppliedFact`, list the name in the `binds` of that body.
+- A name that the context of a place holds is not known before somebody at that place is applied, and nobody may
+  ever be. If a condition reads its `suppliedFact`, state that fact in a declaration of your own.
 
 A caller's own rules are seen where a condition reads an atom; where in your structure a pending body bears is yours
 to say, by `has` of its `fact`.
