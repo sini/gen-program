@@ -645,8 +645,8 @@ What it says for `waiting` is what it may still do, and nobody holds it to that.
 `[ ]` may do nothing, so its `fact` does not stand and `demand` never names it.
 
 - A giver's head counts among what it concludes. Where somebody at the place already gave under that head, `binds`
-  is enough. Where nobody did yet, name it in `concludes`: else the giver is refused by name when he is applied. A
-  head that is made from `v.firing` need not be named.
+  is enough. Where nobody did yet, or where he gives no names at all, name it in `concludes`: else the giver is
+  refused by name when he is applied. A head that is made from `v.firing` need not be named.
 - `binds` that lists no names (`null` or `except`) beside a closed `concludes` leaves open which `suppliedFact` may
   still come, and no atom shows that it is one. So with `suppliedFact` every atom that a condition reads is open
   until that giver is heard: nothing that rests on the atom, or on its absence, is a yes, and a body whose condition
