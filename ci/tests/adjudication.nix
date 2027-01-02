@@ -748,8 +748,9 @@ in
     };
 
     # Public `adjudicate` door handed an incomplete (`complete = false`) or mismatched model whose
-    # `trueAtoms` omits derived negated atoms must still fail closed and refuse a program with no
-    # stable model.
+    # `trueAtoms` omits derived negated atoms must refuse a program with no stable model where it
+    # searches (note: with `undefinedAtoms` empty and an atom carried true, e.g. `z :- not x.
+    # r :- not r. r :- z.` solved without and adjudicated with `x`, it reads admitted).
     test-adjudicate-door-refuses-no-stable-model-on-incomplete-or-mismatched-model =
       let
         progIncomplete =

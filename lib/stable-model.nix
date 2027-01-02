@@ -191,11 +191,13 @@ let
       # By VGRS Corollary 5.7 (and deflationary interpreted WFS), for a finished well-founded model
       # of `P′` solved under `interpretation`, every stable model M satisfies
       # `trueAtoms ⊆ M ⊆ trueAtoms ∪ undefinedAtoms`, so `guess = trueSet ∪ S` (`S ⊆ open`) agrees
-      # with M outside `open` automatically. That assumption does NOT hold when the public
-      # `adjudicate` door is handed a `complete = false` model (whose `trueAtoms` omits withheld
+      # with M on every negated atom outside `open` automatically. That assumption does NOT hold when the
+      # public `adjudicate` door is handed a `complete = false` model (whose `trueAtoms` omits withheld
       # derived atoms) or a model solved under a different interpretation. Checking `open` first and
       # then all `negatedNames` enforces `P/m == P/guess` directly without trusting `model.trueAtoms`,
-      # so the door fails closed and an unseeded `leastModel` cannot hide behind `open`.
+      # so an unseeded `leastModel` cannot hide behind `open`. That fails closed only where it
+      # searches: with `undefinedAtoms` empty and an atom carried true (`z :- not x. r :- not r.
+      # r :- z.` solved without, adjudicated with `x`), it reads admitted.
       #
       # Bit j of the candidate index selects negated contested atom j. `bitAnd` against a
       # precomputed power table keeps the selection flat — Nix publishes no shift builtin, and a
