@@ -150,6 +150,55 @@ let
         };
       };
     };
+    relationalProgram = {
+      required = [
+        "domains"
+        "relations"
+        "rules"
+        "complete"
+        "prior"
+      ];
+      optional = [
+        "facts"
+        "interpretation"
+        "extraDeclarations"
+      ];
+      good = {
+        domains = { };
+        relations = { };
+        rules = [ ];
+        complete = true;
+        prior = null;
+      };
+    };
+    aggregate = {
+      required = [
+        "groups"
+        "tuples"
+      ];
+      optional = [
+        "source"
+        "program"
+        "model"
+        "comparison"
+      ];
+      good = {
+        program = {
+          atoms = [ ];
+          rules = [ ];
+        };
+        model = {
+          withheldAtoms = [ ];
+          complete = true;
+          resolve = _: {
+            flag = "T";
+            included = false;
+          };
+        };
+        groups = [ ];
+        tuples = [ ];
+      };
+    };
   };
 
   # A field name no door declares, generated per evaluation from the door names themselves, so it is

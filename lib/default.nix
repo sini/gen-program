@@ -130,6 +130,9 @@ let
     declaration = rules.declarationRecord;
     inherit (modelling) ruleKey checkModelRecord;
   };
+  relations = import ./relations.nix {
+    inherit prelude rules modelling;
+  };
 in
 {
   # ── THE TRANSLATION ──
@@ -137,6 +140,10 @@ in
     rule
     program
     declaration
+    ;
+  inherit (relations)
+    relationalProgram
+    aggregate
     ;
 
   # The refusals' CONTENT, published as data. Each refusal in `program` throws, and `tryEval`

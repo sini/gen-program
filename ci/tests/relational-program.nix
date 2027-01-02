@@ -1,0 +1,900 @@
+# Tests for `genProgram.relationalProgram` and `genProgram.aggregate`:
+#   - Pure finite-domain relational grounding via `builtins.genericClosure`
+#   - Declared-relation `prior` freeze & aggregate-relation protection (no back-edges)
+#   - 3-valued `count`, `sum`, `min`, `max` with signed bounds & data-only `comparison`
+#   - Refusal doors (out-of-domain constants, unbound head/neg vars, duplicate rules, wrong arity,
+#     misspelt relations, undeclared groups, unknown atoms, floats, missing group bounds)
+#   - 256-rule 3-entity parity sweep against Cartesian grounding
+{
+  genProgram,
+  prelude,
+  ...
+}:
+let
+  V = v: { var = v; };
+  L = rel: args: {
+    inherit rel;
+    args = map V args;
+  };
+  refused = expr: !(builtins.tryEval (builtins.deepSeq expr expr)).success;
+  tv =
+    m: a:
+    let
+      r = m.resolve a;
+    in
+    if r.flag == "U" then
+      "U"
+    else if r.included then
+      "T"
+    else
+      "F";
+
+  # Base 2-entity domain `{ s = [ "s0" "s1" ]; }` with `onlyS0 = [ [ "s0" ] ]`.
+  base = {
+    domains = {
+      s = [
+        "s0"
+        "s1"
+      ];
+    };
+    facts = {
+      onlyS0 = {
+        signature = [ "s" ];
+        tuples = [ [ "s0" ] ];
+      };
+    };
+    complete = true;
+    prior = null;
+  };
+
+  pq = genProgram.relationalProgram (
+    base
+    // {
+      relations = {
+        p = [ "s" ];
+        q = [ "s" ];
+      };
+      rules = [
+        {
+          name = "p0";
+          head = L "p" [ "x" ];
+          pos = [ (L "onlyS0" [ "x" ]) ];
+        }
+        {
+          name = "q";
+          head = L "q" [ "x" ];
+          pos = [ (L "p" [ "x" ]) ];
+        }
+      ];
+    }
+  );
+
+  aggQ = genProgram.aggregate {
+    source = pq;
+    groups = [ "g" ];
+    tuples = [
+      {
+        group = "g";
+        member = "s0";
+        rel = "q";
+        args = [ "s0" ];
+        value = 1;
+      }
+      {
+        group = "g";
+        member = "s1";
+        rel = "q";
+        args = [ "s1" ];
+        value = 1;
+      }
+    ];
+    comparison = {
+      measure = "sum";
+      op = ">";
+      bound = 1;
+    };
+  };
+
+  # 3-entity cycle for the 256-rule parity sweep (`N_sweep`)
+  r3Domains = {
+    s = [
+      "s0"
+      "s1"
+      "s2"
+    ];
+  };
+  r3Facts = {
+    onlyS0 = {
+      signature = [ "s" ];
+      tuples = [ [ "s0" ] ];
+    };
+    edge = {
+      signature = [
+        "s"
+        "s"
+      ];
+      tuples = [
+        [
+          "s0"
+          "s1"
+        ]
+        [
+          "s1"
+          "s2"
+        ]
+        [
+          "s2"
+          "s0"
+        ]
+      ];
+    };
+  };
+  pool = [
+    {
+      name = "1";
+      head = L "p" [ "x" ];
+      pos = [ (L "onlyS0" [ "x" ]) ];
+    }
+    {
+      name = "2";
+      head = L "p" [ "y" ];
+      pos = [
+        (L "edge" [
+          "x"
+          "y"
+        ])
+        (L "p" [ "x" ])
+      ];
+      neg = [ (L "q" [ "x" ]) ];
+    }
+    {
+      name = "3";
+      head = L "q" [ "x" ];
+      pos = [
+        (L "edge" [
+          "x"
+          "y"
+        ])
+      ];
+      neg = [ (L "q" [ "y" ]) ];
+    }
+    {
+      name = "4";
+      head = L "r" [
+        "x"
+        "y"
+      ];
+      pos = [
+        (L "p" [ "x" ])
+        (L "q" [ "y" ])
+      ];
+    }
+    {
+      name = "5";
+      head = L "q" [ "x" ];
+      pos = [
+        (L "r" [
+          "x"
+          "x"
+        ])
+      ];
+    }
+    {
+      name = "6";
+      head = L "p" [ "x" ];
+      pos = [ (L "q" [ "x" ]) ];
+      neg = [ (L "p" [ "x" ]) ];
+    }
+    {
+      name = "7";
+      head = L "r" [
+        "x"
+        "y"
+      ];
+      pos = [
+        (L "r" [
+          "y"
+          "x"
+        ])
+      ];
+    }
+    {
+      name = "8";
+      head = L "q" [ "y" ];
+      pos = [
+        (L "edge" [
+          "x"
+          "y"
+        ])
+        (L "p" [ "x" ])
+      ];
+      neg = [
+        (L "r" [
+          "x"
+          "y"
+        ])
+      ];
+    }
+  ];
+  bit =
+    n: i:
+    builtins.bitAnd (
+      n
+      / (builtins.elemAt [
+        1
+        2
+        4
+        8
+        16
+        32
+        64
+        128
+      ] i)
+    ) 1 == 1;
+  r3Ids = r3Domains.s;
+  r3Atoms =
+    map (i: pq.atom "p" [ i ]) r3Ids
+    ++ map (i: pq.atom "q" [ i ]) r3Ids
+    ++ builtins.concatMap (
+      i:
+      map (
+        j:
+        pq.atom "r" [
+          i
+          j
+        ]
+      ) r3Ids
+    ) r3Ids;
+
+  # Full Cartesian reference grounding for `r3Domains` (independent oracle for `N_sweep`)
+  fullGround =
+    rulesSubset:
+    let
+      allSubsts =
+        vars:
+        builtins.foldl' (envs: v: builtins.concatMap (env: map (id: env // { ${v} = id; }) r3Ids) envs) [
+          { }
+        ] vars;
+      varsOf =
+        r:
+        prelude.unique (
+          map (a: a.var) (
+            r.head.args ++ builtins.concatMap (l: l.args) r.pos ++ builtins.concatMap (l: l.args) (r.neg or [ ])
+          )
+        );
+      litHoldsFact =
+        env: l:
+        let
+          tup = map (a: env.${a.var}) l.args;
+        in
+        if r3Facts ? ${l.rel} then builtins.elem tup r3Facts.${l.rel}.tuples else true;
+      groundR =
+        r:
+        builtins.concatMap (
+          env:
+          if !builtins.all (litHoldsFact env) r.pos then
+            [ ]
+          else
+            [
+              {
+                head = pq.atom r.head.rel (map (a: env.${a.var}) r.head.args);
+                pos = map (l: pq.atom l.rel (map (a: env.${a.var}) l.args)) r.pos;
+                neg = map (l: pq.atom l.rel (map (a: env.${a.var}) l.args)) (r.neg or [ ]);
+                relata = prelude.unique (map (v: env.${v}) (varsOf r));
+              }
+            ]
+        ) (allSubsts (varsOf r));
+      factDecls = builtins.concatMap (
+        rel:
+        map (t: {
+          head = pq.atom rel t;
+          relata = prelude.unique t;
+        }) r3Facts.${rel}.tuples
+      ) (builtins.attrNames r3Facts);
+      decls = factDecls ++ builtins.concatMap groundR rulesSubset;
+      prog = genProgram.program r3Ids decls;
+      mdl = genProgram.model {
+        program = prog;
+        interpretation = [ ];
+        complete = true;
+        prior = null;
+      };
+    in
+    {
+      v = map (tv mdl) r3Atoms;
+      o = mdl.adjudication.outcome;
+    };
+
+  runPruned =
+    rulesSubset:
+    let
+      res = genProgram.relationalProgram {
+        domains = r3Domains;
+        facts = r3Facts;
+        relations = {
+          p = [ "s" ];
+          q = [ "s" ];
+          r = [
+            "s"
+            "s"
+          ];
+        };
+        rules = rulesSubset;
+        complete = true;
+        prior = null;
+      };
+    in
+    {
+      v = map (tv res.model) r3Atoms;
+      o = res.model.adjudication.outcome;
+    };
+
+  sweepMismatches = builtins.filter (
+    n:
+    let
+      rs = map (i: builtins.elemAt pool i) (builtins.filter (bit n) (builtins.genList (i: i) 8));
+    in
+    runPruned rs != fullGround rs
+  ) (builtins.genList (i: i) 256);
+in
+{
+  flake.tests.relational-program = {
+    # A_control_no_downstream: pruned `q(s1)` is false, count = 1, comparison = "false"
+    test-A-control-no-downstream = {
+      expr = {
+        q_s1 = tv pq.model (pq.atom "q" [ "s1" ]);
+        count = aggQ.g.count;
+        decision = aggQ.g.decision;
+      };
+      expected = {
+        q_s1 = "F";
+        count = 1;
+        decision = "false";
+      };
+    };
+
+    # A_backedge: downstream declaration targeting prior declared relation `p` is refused
+    test-A-backedge-refused = {
+      expr = refused (
+        genProgram.relationalProgram (
+          base
+          // {
+            prior = pq;
+            relations = {
+              later = [ "s" ];
+            };
+            rules = [ ];
+            extraDeclarations = [
+              (genProgram.declaration { } [ "s1" ] (pq.atom "p" [ "s1" ]))
+            ];
+          }
+        )
+      );
+      expected = true;
+    };
+
+    # B_downstream_overrides_aggregate: aggregate output relation in `facts` cannot be targeted
+    test-B-downstream-overrides-aggregate-refused = {
+      expr = refused (
+        genProgram.relationalProgram {
+          domains = base.domains // {
+            g = [ "g" ];
+          };
+          facts = base.facts // {
+            over = {
+              signature = [ "g" ];
+              tuples = if aggQ.g.decision == "true" then [ [ "g" ] ] else [ ];
+            };
+          };
+          prior = pq;
+          relations = {
+            later = [ "g" ];
+          };
+          rules = [ ];
+          extraDeclarations = [
+            (genProgram.declaration { } [ "g" ] (pq.atom "over" [ "g" ]))
+          ];
+          complete = true;
+        }
+      );
+      expected = true;
+    };
+
+    # G_plain_head: plain `extraDeclarations` with `relata = []` is admitted
+    test-G-plain-head = {
+      expr =
+        let
+          r = genProgram.relationalProgram (
+            base
+            // {
+              relations = {
+                p = [ "s" ];
+              };
+              rules = [
+                {
+                  name = "p0";
+                  head = L "p" [ "x" ];
+                  pos = [ (L "onlyS0" [ "x" ]) ];
+                }
+              ];
+              extraDeclarations = [ (genProgram.declaration { } [ ] "reserve") ];
+            }
+          );
+        in
+        tv r.model "reserve";
+      expected = "T";
+    };
+
+    # M_declined_edges: declaredCandidates vs reached vs declined vs pruned-for-want-of-support
+    test-M-declined-edges = {
+      expr =
+        let
+          r = genProgram.relationalProgram (
+            base
+            // {
+              facts = base.facts // {
+                allS = {
+                  signature = [ "s" ];
+                  tuples = [
+                    [ "s0" ]
+                    [ "s1" ]
+                  ];
+                };
+                neq = {
+                  signature = [
+                    "s"
+                    "s"
+                  ];
+                  tuples = [
+                    [
+                      "s0"
+                      "s1"
+                    ]
+                    [
+                      "s1"
+                      "s0"
+                    ]
+                  ];
+                };
+              };
+              relations = {
+                p = [ "s" ];
+                e = [
+                  "s"
+                  "s"
+                ];
+              };
+              rules = [
+                {
+                  name = "p0";
+                  head = L "p" [ "x" ];
+                  pos = [ (L "onlyS0" [ "x" ]) ];
+                }
+                {
+                  name = "e";
+                  head =
+                    (L "e" [
+                      "x"
+                      "y"
+                    ])
+                    // {
+                      label = "e";
+                    };
+                  pos = [
+                    (L "p" [ "x" ])
+                    (L "allS" [ "y" ])
+                    (L "neq" [
+                      "x"
+                      "y"
+                    ])
+                  ];
+                }
+              ];
+            }
+          );
+          edges = genProgram.ruleEdges r.model r.declarations;
+        in
+        {
+          candidateCount = builtins.length r.declaredCandidates;
+          reached = map (x: "${x.from}>${x.to}") edges.reached;
+          declined = map (x: "${x.from}>${x.to}") edges.declined;
+        };
+      expected = {
+        candidateCount = 1;
+        reached = [ "s0>s1" ];
+        declined = [ ];
+      };
+    };
+
+    # N_sweep: 256-rule 3-entity parity check against full Cartesian grounding
+    test-N-sweep-256-parity = {
+      expr = sweepMismatches;
+      expected = [ ];
+    };
+
+    # Empty domain works cleanly with 0 rules
+    test-empty-domain = {
+      expr =
+        let
+          r = genProgram.relationalProgram {
+            domains = {
+              s = [ ];
+            };
+            facts = {
+              inS = {
+                signature = [ "s" ];
+                tuples = [ ];
+              };
+            };
+            relations = {
+              p = [ "s" ];
+            };
+            rules = [
+              {
+                name = "p";
+                head = L "p" [ "x" ];
+                pos = [ (L "inS" [ "x" ]) ];
+              }
+            ];
+            complete = true;
+            prior = null;
+          };
+        in
+        builtins.length r.declarations;
+      expected = 0;
+    };
+
+    # Opaque relation keys: dotted string vs tagged attrset never collide
+    test-opaque-relation-keys-disjoint = {
+      expr =
+        let
+          tagRel = {
+            tag = "kind";
+            kind = "a.b";
+          };
+          r = genProgram.relationalProgram {
+            domains = {
+              s = [ "s0" ];
+            };
+            facts = [
+              {
+                relation = tagRel;
+                signature = [ "s" ];
+                tuples = [ [ "s0" ] ];
+              }
+            ];
+            relations = {
+              "a.b" = [ "s" ];
+            };
+            rules = [
+              {
+                name = "copy";
+                head = L "a.b" [ "x" ];
+                pos = [ (L tagRel [ "x" ]) ];
+              }
+            ];
+            complete = true;
+            prior = null;
+          };
+        in
+        tv r.model (r.atom "a.b" [ "s0" ]);
+      expected = "T";
+    };
+
+    # Signed/partial/negative aggregate bounds + undefined straddling
+    test-signed-partial-negative-aggregate = {
+      expr =
+        let
+          r = genProgram.relationalProgram {
+            domains = {
+              s = [
+                "s0"
+                "s1"
+                "s2"
+              ];
+            };
+            facts = {
+              allS = {
+                signature = [ "s" ];
+                tuples = [
+                  [ "s0" ]
+                  [ "s1" ]
+                  [ "s2" ]
+                ];
+              };
+            };
+            relations = {
+              a = [ "s" ];
+              b = [ "s" ];
+            };
+            rules = [
+              {
+                name = "a";
+                head = L "a" [ "x" ];
+                pos = [ (L "allS" [ "x" ]) ];
+                neg = [ (L "b" [ "x" ]) ];
+              }
+              {
+                name = "b";
+                head = L "b" [ "x" ];
+                pos = [ (L "allS" [ "x" ]) ];
+                neg = [ (L "a" [ "x" ]) ];
+              }
+            ];
+            complete = true;
+            prior = null;
+          };
+          agg = genProgram.aggregate {
+            source = r;
+            groups = [ "g" ];
+            tuples = [
+              {
+                group = "g";
+                member = "s0";
+                rel = "a";
+                args = [ "s0" ];
+                value = -5;
+              }
+              {
+                group = "g";
+                member = "s1";
+                rel = "a";
+                args = [ "s1" ];
+                value = 3;
+              }
+            ];
+            comparison = {
+              measure = "sum";
+              op = "<=";
+              bound = 4;
+            };
+          };
+        in
+        {
+          inherit (agg.g) status sumBounds decision;
+        };
+      expected = {
+        status = "undefined";
+        sumBounds = {
+          min = -5;
+          max = 3;
+          monotone = false;
+        };
+        decision = "true";
+      };
+    };
+
+    # Refusal cells (catchable)
+    test-refuse-undeclared-group = {
+      expr = refused (
+        genProgram.aggregate {
+          source = pq;
+          groups = [ "g" ];
+          tuples = [
+            {
+              group = "gg";
+              member = "s0";
+              rel = "q";
+              args = [ "s0" ];
+              value = 1;
+            }
+          ];
+        }
+      );
+      expected = true;
+    };
+
+    test-refuse-unknown-atom = {
+      expr = refused (
+        genProgram.aggregate {
+          source = pq;
+          groups = [ "g" ];
+          tuples = [
+            {
+              group = "g";
+              member = "s0";
+              atom = pq.atom "qq" [ "s0" ];
+              value = 1;
+            }
+          ];
+        }
+      );
+      expected = true;
+    };
+
+    test-refuse-float-weight = {
+      expr = refused (
+        genProgram.aggregate {
+          source = pq;
+          groups = [ "g" ];
+          tuples = [
+            {
+              group = "g";
+              member = "s0";
+              rel = "q";
+              args = [ "s0" ];
+              value = 0.5;
+            }
+          ];
+        }
+      );
+      expected = true;
+    };
+
+    test-refuse-missing-group-bound = {
+      expr = refused (
+        genProgram.aggregate {
+          source = pq;
+          groups = [
+            "g"
+            "h"
+          ];
+          tuples = [
+            {
+              group = "g";
+              member = "s0";
+              rel = "q";
+              args = [ "s0" ];
+              value = 1;
+            }
+          ];
+          comparison = {
+            measure = "count";
+            op = ">";
+            bound = {
+              g = 0;
+            };
+          };
+        }
+      );
+      expected = true;
+    };
+
+    test-refuse-out-of-domain-constant = {
+      expr = refused (
+        genProgram.relationalProgram (
+          base
+          // {
+            relations = {
+              p = [ "s" ];
+            };
+            rules = [
+              {
+                name = "bad";
+                head = L "p" [ "x" ];
+                pos = [
+                  {
+                    rel = "onlyS0";
+                    args = [ { id = "s99"; } ];
+                  }
+                ];
+              }
+            ];
+          }
+        )
+      );
+      expected = true;
+    };
+
+    test-refuse-unbound-head-var = {
+      expr = refused (
+        genProgram.relationalProgram (
+          base
+          // {
+            relations = {
+              p = [
+                "s"
+                "s"
+              ];
+            };
+            rules = [
+              {
+                name = "bad";
+                head = L "p" [
+                  "x"
+                  "y"
+                ];
+                pos = [ (L "onlyS0" [ "x" ]) ];
+              }
+            ];
+          }
+        )
+      );
+      expected = true;
+    };
+
+    test-refuse-unbound-neg-var = {
+      expr = refused (
+        genProgram.relationalProgram (
+          base
+          // {
+            relations = {
+              p = [ "s" ];
+              q = [ "s" ];
+            };
+            rules = [
+              {
+                name = "bad";
+                head = L "p" [ "x" ];
+                pos = [ (L "onlyS0" [ "x" ]) ];
+                neg = [ (L "q" [ "y" ]) ];
+              }
+            ];
+          }
+        )
+      );
+      expected = true;
+    };
+
+    test-refuse-duplicate-rule = {
+      expr = refused (
+        genProgram.relationalProgram (
+          base
+          // {
+            relations = {
+              p = [ "s" ];
+            };
+            rules = [
+              {
+                name = "p1";
+                head = L "p" [ "x" ];
+                pos = [ (L "onlyS0" [ "x" ]) ];
+              }
+              {
+                name = "p2";
+                head = L "p" [ "x" ];
+                pos = [ (L "onlyS0" [ "x" ]) ];
+              }
+            ];
+          }
+        )
+      );
+      expected = true;
+    };
+
+    test-refuse-wrong-arity = {
+      expr = refused (
+        genProgram.relationalProgram (
+          base
+          // {
+            relations = {
+              p = [ "s" ];
+            };
+            rules = [
+              {
+                name = "bad";
+                head = L "p" [
+                  "x"
+                  "y"
+                ];
+                pos = [ (L "onlyS0" [ "x" ]) ];
+              }
+            ];
+          }
+        )
+      );
+      expected = true;
+    };
+
+    test-refuse-misspelt-relation = {
+      expr = refused (
+        genProgram.relationalProgram (
+          base
+          // {
+            relations = {
+              p = [ "s" ];
+            };
+            rules = [
+              {
+                name = "bad";
+                head = L "p" [ "x" ];
+                pos = [ (L "onlyS0_typo" [ "x" ]) ];
+              }
+            ];
+          }
+        )
+      );
+      expected = true;
+    };
+  };
+}

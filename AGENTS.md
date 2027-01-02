@@ -28,6 +28,7 @@ the `follows` rule is therefore declared once in this repository, in `default.ni
   "adjudicate",
   "adjudicationOutcomes",
   "admit",
+  "aggregate",
   "body",
   "codomainBreaches",
   "ctorNames",
@@ -42,6 +43,7 @@ the `follows` rule is therefore declared once in this repository, in `default.ni
   "mkModel",
   "model",
   "program",
+  "relationalProgram",
   "rule",
   "ruleEdges",
   "stableModelBudget",
@@ -509,6 +511,13 @@ nix eval --json --impure --file ci/repl.nix --apply 'r: builtins.attrNames r.gen
 
 Current output (verbatim):
 
+### Finite relational programs and aggregates
+
+- **`relationalProgram`** — `relationalProgram { domains; facts ? []; relations; rules; complete; prior ? null; interpretation ? []; extraDeclarations ? []; }`
+  → `{ program; model; declarations; declaredCandidates; atom; }`, grounding finite-domain rules via `builtins.genericClosure` and solving through `program` and `model`.
+- **`aggregate`** — `aggregate { source ? null; program ? source.program; model ? source.model; groups; tuples; comparison ? null; }`
+  → 3-valued `count`/`sum`/`min`/`max` per group with conservative bounds and optional data comparison `{ measure; op; bound; }`.
+
 ```json
-["adjudicate","adjudicationOutcomes","admit","body","codomainBreaches","ctorNames","declaration","deriveCodomain","emit","flagNames","flags","forEach","groundInstances","instanceDeclarations","mkModel","model","program","rule","ruleEdges","stableModelBudget","stableModelCriterion","unresolvedRelata"]
+["adjudicate","adjudicationOutcomes","admit","aggregate","body","codomainBreaches","ctorNames","declaration","deriveCodomain","emit","flagNames","flags","forEach","groundInstances","instanceDeclarations","mkModel","model","program","relationalProgram","rule","ruleEdges","stableModelBudget","stableModelCriterion","unresolvedRelata"]
 ```
